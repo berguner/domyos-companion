@@ -1,0 +1,6 @@
+# 4 MB flash. Changing this table moves LittleFS: it is formatted on the next boot.
+# Name,   Type, SubType, Offset,   Size
+# One 2 MB app (no OTA) and 1.9 MB of LittleFS for recordings.
+nvs,      data, nvs,     0x9000,   0x5000
+app0,     app,  factory, 0x10000,  0x200000
+spiffs,   data, spiffs,  0x210000, 0x1F0000

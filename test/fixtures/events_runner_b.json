@@ -1,0 +1,396 @@
+[
+ {
+  "id": 1000003,
+  "start_date_local": "2026-11-20T00:00:00",
+  "type": "Run",
+  "category": "WORKOUT",
+  "name": "Z2+5K W06 Easy + strides",
+  "moving_time": 3225,
+  "distance": 6841.6665,
+  "workout_doc": {
+   "steps": [
+    {
+     "duration": 2280,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 4750.0
+    },
+    {
+     "duration": 40,
+     "pace": {
+      "value": 360,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.7777777777777777,
+      "start": 2.708333333333333,
+      "end": 2.8472222222222223
+     },
+     "_distance": 111.111115
+    },
+    {
+     "duration": 80,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 166.66667
+    },
+    {
+     "duration": 40,
+     "pace": {
+      "value": 360,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.7777777777777777,
+      "start": 2.708333333333333,
+      "end": 2.8472222222222223
+     },
+     "_distance": 111.111115
+    },
+    {
+     "duration": 80,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 166.66667
+    },
+    {
+     "duration": 40,
+     "pace": {
+      "value": 360,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.7777777777777777,
+      "start": 2.708333333333333,
+      "end": 2.8472222222222223
+     },
+     "_distance": 111.111115
+    },
+    {
+     "duration": 80,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 166.66667
+    },
+    {
+     "duration": 40,
+     "pace": {
+      "value": 360,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.7777777777777777,
+      "start": 2.708333333333333,
+      "end": 2.8472222222222223
+     },
+     "_distance": 111.111115
+    },
+    {
+     "duration": 80,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 166.66667
+    },
+    {
+     "duration": 40,
+     "pace": {
+      "value": 360,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.7777777777777777,
+      "start": 2.708333333333333,
+      "end": 2.8472222222222223
+     },
+     "_distance": 111.111115
+    },
+    {
+     "duration": 80,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 166.66667
+    },
+    {
+     "duration": 40,
+     "pace": {
+      "value": 360,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.7777777777777777,
+      "start": 2.708333333333333,
+      "end": 2.8472222222222223
+     },
+     "_distance": 111.111115
+    },
+    {
+     "duration": 80,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 166.66667
+    },
+    {
+     "duration": 180,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 375.0
+    },
+    {
+     "duration": 45,
+     "pace": {
+      "value": 900,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 1.1111111111111112,
+      "start": 1.0833333333333335,
+      "end": 1.1388888888888888
+     },
+     "_distance": 50.0
+    }
+   ],
+   "distance": 6841.6665,
+   "duration": 3225
+  }
+ },
+ {
+  "id": 1000004,
+  "start_date_local": "2026-11-24T00:00:00",
+  "type": "Run",
+  "category": "WORKOUT",
+  "name": "Z2+5K W07 VO2 5x4min",
+  "moving_time": 3075,
+  "distance": 6995.659,
+  "workout_doc": {
+   "steps": [
+    {
+     "duration": 600,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 1250.0
+    },
+    {
+     "duration": 240,
+     "pace": {
+      "value": 383,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.6109660574412534,
+      "start": 2.545691906005222,
+      "end": 2.6762402088772848
+     },
+     "_distance": 626.63184
+    },
+    {
+     "duration": 150,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 312.5
+    },
+    {
+     "duration": 240,
+     "pace": {
+      "value": 383,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.6109660574412534,
+      "start": 2.545691906005222,
+      "end": 2.6762402088772848
+     },
+     "_distance": 626.63184
+    },
+    {
+     "duration": 150,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 312.5
+    },
+    {
+     "duration": 240,
+     "pace": {
+      "value": 383,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.6109660574412534,
+      "start": 2.545691906005222,
+      "end": 2.6762402088772848
+     },
+     "_distance": 626.63184
+    },
+    {
+     "duration": 150,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 312.5
+    },
+    {
+     "duration": 240,
+     "pace": {
+      "value": 383,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.6109660574412534,
+      "start": 2.545691906005222,
+      "end": 2.6762402088772848
+     },
+     "_distance": 626.63184
+    },
+    {
+     "duration": 150,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 312.5
+    },
+    {
+     "duration": 240,
+     "pace": {
+      "value": 383,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.6109660574412534,
+      "start": 2.545691906005222,
+      "end": 2.6762402088772848
+     },
+     "_distance": 626.63184
+    },
+    {
+     "duration": 150,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 312.5
+    },
+    {
+     "duration": 480,
+     "pace": {
+      "value": 480,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.0833333333333335,
+      "start": 2.03125,
+      "end": 2.135416666666667
+     },
+     "_distance": 1000.0
+    },
+    {
+     "duration": 45,
+     "pace": {
+      "value": 900,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 1.1111111111111112,
+      "start": 1.0833333333333335,
+      "end": 1.1388888888888888
+     },
+     "_distance": 50.0
+    }
+   ],
+   "distance": 6995.659,
+   "duration": 3075
+  }
+ }
+]

@@ -1,0 +1,255 @@
+[
+ {
+  "id": 1000001,
+  "start_date_local": "2026-11-26T00:00:00",
+  "type": "Run",
+  "category": "WORKOUT",
+  "name": "5K RBL W05 2mi Threshold",
+  "moving_time": 2078,
+  "distance": 5650.0,
+  "workout_doc": {
+   "steps": [
+    {
+     "duration": 351,
+     "distance": 800.0,
+     "pace": {
+      "value": 439,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.277904328018223,
+      "start": 2.2209567198177678,
+      "end": 2.3348519362186786
+     }
+    },
+    {
+     "duration": 328,
+     "distance": 800.0,
+     "pace": {
+      "value": 410,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.4390243902439024,
+      "start": 2.3780487804878048,
+      "end": 2.5
+     }
+    },
+    {
+     "duration": 982,
+     "distance": 3200.0,
+     "pace": {
+      "value": 307,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 3.257328990228013,
+      "start": 3.175895765472313,
+      "end": 3.3387622149837135
+     }
+    },
+    {
+     "duration": 372,
+     "distance": 800.0,
+     "pace": {
+      "value": 465,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.150537634408602,
+      "start": 2.096774193548387,
+      "end": 2.204301075268817
+     }
+    },
+    {
+     "duration": 45,
+     "distance": 50.0,
+     "pace": {
+      "value": 900,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 1.1111111111111112,
+      "start": 1.0833333333333335,
+      "end": 1.1388888888888888
+     }
+    }
+   ],
+   "distance": 5650.0,
+   "duration": 2078
+  }
+ },
+ {
+  "id": 1000002,
+  "start_date_local": "2026-12-10T00:00:00",
+  "type": "Run",
+  "category": "WORKOUT",
+  "name": "5K RBL W06 Short & Sharp",
+  "moving_time": 1655,
+  "distance": 4050.0,
+  "workout_doc": {
+   "steps": [
+    {
+     "duration": 182,
+     "distance": 400.0,
+     "ramp": true,
+     "pace": {
+      "start": 473,
+      "end": 439,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.196034616440401,
+      "start": 2.1141649048625792,
+      "end": 2.277904328018223
+     }
+    },
+    {
+     "duration": 630,
+     "distance": 1600.0,
+     "pace": {
+      "value": 394,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.5380710659898478,
+      "start": 2.474619289340102,
+      "end": 2.6015228426395938
+     }
+    },
+    {
+     "duration": 131,
+     "distance": 320.0,
+     "pace": {
+      "value": 410,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.4390243902439024,
+      "start": 2.3780487804878048,
+      "end": 2.5
+     }
+    },
+    {
+     "duration": 22,
+     "distance": 80.0,
+     "pace": {
+      "value": 279,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 3.5842293906810037,
+      "start": 3.4946236559139785,
+      "end": 3.673835125448029
+     }
+    },
+    {
+     "duration": 131,
+     "distance": 320.0,
+     "pace": {
+      "value": 410,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.4390243902439024,
+      "start": 2.3780487804878048,
+      "end": 2.5
+     }
+    },
+    {
+     "duration": 22,
+     "distance": 80.0,
+     "pace": {
+      "value": 279,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 3.5842293906810037,
+      "start": 3.4946236559139785,
+      "end": 3.673835125448029
+     }
+    },
+    {
+     "duration": 131,
+     "distance": 320.0,
+     "pace": {
+      "value": 410,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.4390243902439024,
+      "start": 2.3780487804878048,
+      "end": 2.5
+     }
+    },
+    {
+     "duration": 22,
+     "distance": 80.0,
+     "pace": {
+      "value": 279,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 3.5842293906810037,
+      "start": 3.4946236559139785,
+      "end": 3.673835125448029
+     }
+    },
+    {
+     "duration": 131,
+     "distance": 320.0,
+     "pace": {
+      "value": 410,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.4390243902439024,
+      "start": 2.3780487804878048,
+      "end": 2.5
+     }
+    },
+    {
+     "duration": 22,
+     "distance": 80.0,
+     "pace": {
+      "value": 279,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 3.5842293906810037,
+      "start": 3.4946236559139785,
+      "end": 3.673835125448029
+     }
+    },
+    {
+     "duration": 186,
+     "distance": 400.0,
+     "pace": {
+      "value": 465,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 2.150537634408602,
+      "start": 2.096774193548387,
+      "end": 2.204301075268817
+     }
+    },
+    {
+     "duration": 45,
+     "distance": 50.0,
+     "pace": {
+      "value": 900,
+      "units": "secs/km"
+     },
+     "_pace": {
+      "value": 1.1111111111111112,
+      "start": 1.0833333333333335,
+      "end": 1.1388888888888888
+     }
+    }
+   ],
+   "distance": 4050.0,
+   "duration": 1655
+  }
+ }
+]
