@@ -82,8 +82,9 @@ Landscape 320×240:
   preset keys). A change overrides the plan **until the next step**. The
   screen has no speed buttons, which leaves room for current **PACE** and
   **KCAL** in the bottom row.
-- **Pause:** the console's Stop key, or **II**, stops the belt and the timer.
-  From the pause screen you can Resume, Skip a step, or Finish.
+- **Pause:** **II** stops the belt and the timer. The console's Stop key
+  works too; the screen follows once the belt has stood still for 3 s. From
+  the pause screen you can Resume, Skip a step, or Finish.
 - **Free run:** shows the current pace, the average pace and kcal instead of
   the interval bars.
 
@@ -105,6 +106,7 @@ Landscape 320×240:
 3. **Setup page.** Open `http://domyos.local/`. The IP address shown on the
    device's **Setup** screen also works. For each profile, set:
    - **Name and weight.** Weight is used for calories.
+   - **Free run start speed:** the speed the belt starts at in a free run.
    - **Race paces** (1 mile, 5 km, 10 km, half marathon, marathon, in m:ss
      per km). Only `.zwo` workouts use them; see below. One is enough.
    - **intervals.icu athlete ID and API key**, from intervals.icu → Settings
@@ -135,7 +137,8 @@ Landscape 320×240:
 The **Today** screen offers:
 - **Start:** today's planned run from intervals.icu. If there are several, you
   pick one; up to three are listed.
-- **Free run:** set the speed yourself.
+- **Free run:** the belt starts at the profile's free-run speed; change it on
+  the console.
 - **Workouts:** opens the workout library:
   - **Diagnostic test (built-in, 2.5 min):** five 30 s steps that change speed
     and incline: 3 km/h 0 %, 5 km/h 2 %, 7 km/h 4 %, a ramp from 7 down to
