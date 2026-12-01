@@ -140,19 +140,28 @@ void text(const char* p, char* out, size_t outLen) {
 
 struct Ctx {
   Workout* w;
-  bool distance;      // durationType distance: Duration is metres
-  float pace5k;       // s/km, 0 = not set
+  bool distance = false;  // durationType distance: Duration is metres
+  const ZwoPaces* paces;
   bool needsPace = false;
-  bool full = false;
+  unsigned used = 0;      // bit per pace index used
 };
+
+int effectiveIndex(int paceIndex, const ZwoPaces& paces) {
+  if (paceIndex >= 0 && paceIndex < kZwoPaces) return paceIndex;
+  const int d = paces.defaultIndex;
+  return (d >= 0 && d < kZwoPaces) ? d : 3;
+}
 
 // km/h for a fraction of the reference speed; 0 if no reference.
 float kmhFor(Ctx& c, float power, int paceIndex) {
-  if (c.pace5k <= 0) {
+  const int i = effectiveIndex(paceIndex, *c.paces);
+  c.used |= 1u << i;
+  const float ref = zwoReferencePace(i, *c.paces);
+  if (ref <= 0) {
     c.needsPace = true;
     return 0;
   }
-  return roundKmh(power * 3600.0f / zwoReferencePace(paceIndex, c.pace5k));
+  return roundKmh(power * 3600.0f / ref);
 }
 
 // Incline attribute: a fraction up to 0.40, else already in % (QZ's rule).
@@ -178,7 +187,10 @@ void add(Ctx& c, float amount, float kmhStart, float kmhEnd, float incline) {
   s.kmhEnd = kmhEnd;
   s.incline = incline;
   float avgMps = (kmhStart + kmhEnd) / 2 / 3.6f;
-  if (avgMps <= 0 && c.pace5k > 0) avgMps = 0.7f * 1000.0f / c.pace5k;  // no target: a guess for the chart
+  if (avgMps <= 0) {  // no target: a guess for the chart
+    const float ref = zwoReferencePace(-1, *c.paces);
+    if (ref > 0) avgMps = 0.7f * 1000.0f / ref;
+  }
   if (c.distance) {
     s.estMetres = amount;
     s.estSeconds = avgMps > 0 ? amount / avgMps : 0;
@@ -190,9 +202,10 @@ void add(Ctx& c, float amount, float kmhStart, float kmhEnd, float incline) {
   w.totalMetres += s.estMetres;
 }
 
+// -1 when there is no `pace`: the default.
 int paceIndexOf(const Tag& t) {
   float v;
-  return attr(t, "pace", v) ? (int)v : 1;
+  return attr(t, "pace", v) ? (int)v : -1;
 }
 
 void element(Ctx& c, const Tag& t) {
@@ -236,14 +249,40 @@ void element(Ctx& c, const Tag& t) {
 
 }  // namespace
 
-float zwoReferencePace(int paceIndex, float pace5k) {
-  static const float kMetres[] = {1609.344f, 5000.0f, 10000.0f, 21097.5f, 42195.0f};
-  if (paceIndex < 0 || paceIndex > 4) paceIndex = 1;
-  // Riegel: t2 = t1 * (d2/d1)^1.06, so pace2 = pace1 * (d2/d1)^0.06.
-  return pace5k * powf(kMetres[paceIndex] / 5000.0f, 0.06f);
+bool ZwoPaces::any() const {
+  for (float p : secPerKm) {
+    if (p > 0) return true;
+  }
+  return false;
 }
 
-bool parseZwo(const char* xml, const char* fallbackName, float pace5k, Workout& out, const char** error) {
+const char* zwoPaceName(int paceIndex) {
+  static const char* kNames[kZwoPaces] = {"mile", "5k", "10k", "HM", "M"};
+  return (paceIndex >= 0 && paceIndex < kZwoPaces) ? kNames[paceIndex] : "?";
+}
+
+float zwoReferencePace(int paceIndex, const ZwoPaces& paces) {
+  static const float kMetres[kZwoPaces] = {1609.344f, 5000.0f, 10000.0f, 21097.5f, 42195.0f};
+  const int i = effectiveIndex(paceIndex, paces);
+  if (paces.secPerKm[i] > 0) return paces.secPerKm[i];
+  // The nearest set reference (by distance ratio); ties go to the shorter one.
+  int from = -1;
+  float best = 0;
+  for (int j = 0; j < kZwoPaces; j++) {
+    if (paces.secPerKm[j] <= 0) continue;
+    const float gap = fabsf(logf(kMetres[i] / kMetres[j]));
+    if (from < 0 || gap < best - 1e-6f) {
+      from = j;
+      best = gap;
+    }
+  }
+  if (from < 0) return 0;
+  // Riegel: t2 = t1 * (d2/d1)^1.06, so pace2 = pace1 * (d2/d1)^0.06.
+  return paces.secPerKm[from] * powf(kMetres[i] / kMetres[from], 0.06f);
+}
+
+bool parseZwo(const char* xml, const char* fallbackName, const ZwoPaces& paces, Workout& out, const char** error,
+              unsigned* usedPaces) {
   static const char* sink;
   if (error == nullptr) error = &sink;
   *error = nullptr;
@@ -253,7 +292,8 @@ bool parseZwo(const char* xml, const char* fallbackName, float pace5k, Workout& 
 
   Ctx c;
   c.w = &out;
-  c.pace5k = pace5k;
+  c.paces = &paces;
+  if (usedPaces) *usedPaces = 0;
   bool inWorkout = false, sawWorkout = false;
   char sport[16] = {0};
 
@@ -299,8 +339,9 @@ bool parseZwo(const char* xml, const char* fallbackName, float pace5k, Workout& 
     *error = sport[0] ? "not a running workout" : "no <sportType>run</sportType>";
     return false;
   }
+  if (usedPaces) *usedPaces = c.used;
   if (c.needsPace) {
-    *error = "needs the profile's 5 km pace";
+    *error = "needs a race pace in the profile";
     out.count = 0;
     return false;
   }

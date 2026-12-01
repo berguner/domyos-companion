@@ -82,6 +82,17 @@ bool runFetchDay() {
   return true;
 }
 
+// Kept on flash (Recordings page) as well as on serial.
+void logResult(const String& base, const char* service, const Https::Result& r, const String& msg) {
+  char tail[48];
+  snprintf(tail, sizeof(tail), " (heap free %u, largest block %u)", (unsigned)ESP.getFreeHeap(),
+           (unsigned)ESP.getMaxAllocHeap());
+  const String text = base + " " + service + ": " +
+                      (r.ok() ? "OK " + msg : "FAILED status " + String(r.status) + " " + msg) + tail;
+  Serial.printf("[job] %s\n", text.c_str());
+  Storage::logUpload(text);
+}
+
 void uploadOne(const String& base, int& row) {
   Storage::Upload u;
   if (!Storage::loadUpload(base, u)) return;
@@ -113,6 +124,7 @@ void uploadOne(const String& base, int& row) {
         u.icuMsg = r.error;
         if (permanent(r)) u.icu = Storage::State::Failed;
       }
+      logResult(base, "intervals.icu", r, u.icuMsg);
     }
     Storage::saveUpload(u);
     line(row++, "intervals.icu: " + String(u.icu == Storage::State::Done ? "OK " : "FAILED ") + u.icuMsg,
@@ -134,6 +146,7 @@ void uploadOne(const String& base, int& row) {
         u.stravaMsg = r.error;
         if (permanent(r)) u.strava = Storage::State::Failed;
       }
+      logResult(base, "Strava", r, u.stravaMsg);
     }
     Storage::saveUpload(u);
     line(row++, "Strava: " + String(u.strava == Storage::State::Done ? "OK " : "FAILED ") + u.stravaMsg,

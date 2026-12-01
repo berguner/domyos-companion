@@ -13,10 +13,11 @@
 //   </workout_file>
 //
 // For runs, Power is a fraction of the reference *speed* chosen by `pace`:
-// 0 = 1 mile, 1 = 5 km, 2 = 10 km, 3 = half marathon, 4 = marathon (QZ's
-// settings of the same names). Here every reference comes from one 5 km pace:
-// the others follow from Riegel's formula (time ~ distance^1.06). No `pace`
-// attribute means 5 km.
+// 0 = 1 mile, 1 = 5 km, 2 = 10 km, 3 = half marathon, 4 = marathon, as in QZ's
+// pace settings. A step without `pace` (or with another value) uses the
+// profile's default pace, half marathon unless changed (QZ's default too).
+// A reference that is not set is derived from the nearest one that is, with
+// Riegel's formula (time ~ distance^1.06).
 //
 // Elements: SteadyState (Power, or Speed in m/s), IntervalsT (unrolled),
 // Ramp / Warmup / Cooldown (PowerLow at the start to PowerHigh at the end, up
@@ -29,12 +30,29 @@
 
 namespace Plan {
 
-// Reference pace (s/km) for a ZWO `pace` index, from the 5 km pace.
-float zwoReferencePace(int paceIndex, float pace5kSecPerKm);
+constexpr int kZwoPaces = 5;  // the `pace` indexes 0..4
+
+// A runner's reference paces for .zwo files.
+struct ZwoPaces {
+  float secPerKm[kZwoPaces] = {0, 0, 0, 0, 0};  // 1 mile, 5 km, 10 km, half, marathon; 0 = not set
+  int defaultIndex = 3;                         // for steps without `pace`: half marathon, like QZ
+
+  bool any() const;
+};
+
+// Short names for the indexes: "mile", "5k", "10k", "HM", "M".
+const char* zwoPaceName(int paceIndex);
+
+// Reference pace (s/km) for a `pace` index: the runner's own value if set,
+// otherwise derived from the nearest set one by Riegel's formula. Indexes
+// outside 0..4 mean the default. 0 if no pace is set at all.
+float zwoReferencePace(int paceIndex, const ZwoPaces& paces);
 
 // `xml` must be NUL-terminated. `fallbackName` is used when the file has no
-// <name>. pace5kSecPerKm may be 0 if the file only uses Speed steps. On
-// failure returns false and points `error` at a short reason.
-bool parseZwo(const char* xml, const char* fallbackName, float pace5kSecPerKm, Workout& out, const char** error);
+// <name>. `paces` may be empty if the file only uses Speed steps. On failure
+// returns false and points `error` at a short reason. `usedPaces`, if given,
+// gets a bit per pace index (1 << index) the workout's steps use.
+bool parseZwo(const char* xml, const char* fallbackName, const ZwoPaces& paces, Workout& out, const char** error,
+              unsigned* usedPaces = nullptr);
 
 }  // namespace Plan

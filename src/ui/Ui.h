@@ -22,10 +22,6 @@ enum Id : uint8_t {
   kHrRow0,        // ..+4
   kHrNone = 30,
   kStart,
-  kSpeedDown,
-  kSpeedUp,
-  kInclineDown,
-  kInclineUp,
   kPause,
   kResume,
   kSkip,

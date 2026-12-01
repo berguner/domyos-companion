@@ -3,6 +3,8 @@
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 
+#include <time.h>
+
 #include <algorithm>
 #include <vector>
 
@@ -276,6 +278,43 @@ void prune() {
     deleteRun(b);
     kept--;
   }
+}
+
+constexpr const char* kUploadLog = "/upload.log";
+constexpr size_t kUploadLogMax = 8192;
+constexpr size_t kUploadLogKeep = 4096;
+
+void logUpload(const String& line) {
+  char stamp[24];
+  const time_t now = time(nullptr);
+  if (now > 1700000000) {
+    strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime(&now));
+  } else {
+    snprintf(stamp, sizeof(stamp), "uptime %lus", (unsigned long)(millis() / 1000));
+  }
+  File f = LittleFS.open(kUploadLog, FILE_APPEND);
+  if (!f) return;
+  f.printf("%s %s\n", stamp, line.c_str());
+  const size_t size = f.size();
+  f.close();
+  if (size <= kUploadLogMax) return;
+  // Too long: keep the newest lines, starting at a line boundary.
+  f = LittleFS.open(kUploadLog, FILE_READ);
+  if (!f) return;
+  f.seek(size - kUploadLogKeep);
+  f.readStringUntil('\n');
+  const String tail = f.readString();
+  f.close();
+  f = LittleFS.open(kUploadLog, FILE_WRITE);
+  if (f) f.print(tail);
+}
+
+String uploadLog() {
+  File f = LittleFS.open(kUploadLog, FILE_READ);
+  if (!f) return "";
+  String s = f.readString();
+  f.close();
+  return s;
 }
 
 }  // namespace Storage

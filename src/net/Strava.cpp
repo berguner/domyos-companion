@@ -144,7 +144,16 @@ Https::Result upload(int index, File& fit, const String& fileName, const String&
     delay(5000);
     doc.clear();
     Https::Result poll = Https::getJson(String(kUploadUrl) + "/" + String((unsigned long long)uploadId), bearer, doc);
-    if (!poll.ok()) return poll;
+    if (!poll.ok()) {
+      // Strava already has the file. Marking the run failed would upload it
+      // again later (it then comes back as a duplicate); count it as done.
+      Serial.printf("[strava] status check failed (%d %s); upload %llu counts as done\n", poll.status,
+                    poll.error.c_str(), (unsigned long long)uploadId);
+      activityId = "processing (status check: " + poll.error + ")";
+      r.status = 200;
+      r.error = "";
+      return r;
+    }
   }
   // Still processing: it will most likely appear; don't upload it again.
   activityId = "processing";

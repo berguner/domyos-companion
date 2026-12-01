@@ -371,6 +371,13 @@ void test_intervals_steps_leave_incline() {
   TEST_ASSERT_TRUE(r.tick(0, 0, 0).targetIncline < 0);
 }
 
+// Only a 5 km pace set, as most profiles will have.
+static Plan::ZwoPaces fiveK(float secPerKm) {
+  Plan::ZwoPaces p;
+  p.secPerKm[1] = secPerKm;
+  return p;
+}
+
 void test_zwo_run() {
   // 5 km pace 5:00 /km = 12 km/h, so Power 0.5 = 6 km/h.
   const char* xml = R"(<?xml version="1.0"?>
@@ -388,7 +395,7 @@ void test_zwo_run() {
   </workout>
 </workout_file>)";
   const char* err = nullptr;
-  TEST_ASSERT_TRUE_MESSAGE(Plan::parseZwo(xml, "file", 300, g_w, &err), err ? err : "");
+  TEST_ASSERT_TRUE_MESSAGE(Plan::parseZwo(xml, "file", fiveK(300), g_w, &err), err ? err : "");
   TEST_ASSERT_EQUAL_STRING("Hills & Reps", g_w.name);
   TEST_ASSERT_EQUAL(9, (int)g_w.count);  // 1 + 2x2 + 1 + 1 + 1 + 1
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, g_w.steps[0].kmhStart);
@@ -406,11 +413,42 @@ void test_zwo_run() {
   TEST_ASSERT_FLOAT_WITHIN(0.5f, 320.0f, g_w.totalSeconds);
 }
 
+void test_zwo_paces() {
+  // Own paces win; empty ones come from the nearest set one (Riegel).
+  Plan::ZwoPaces p;
+  p.secPerKm[1] = 300;  // 5k 5:00
+  p.secPerKm[3] = 330;  // HM 5:30
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 330.0f, Plan::zwoReferencePace(3, p));
+  // 10k from 5k: 300 * 2^0.06 = 312.7.
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 312.7f, Plan::zwoReferencePace(2, p));
+  // Marathon from the half, not the 5k: 330 * 2^0.06 = 344.0.
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 344.0f, Plan::zwoReferencePace(4, p));
+  // No pace attribute, or an unknown one: the default (half marathon, as QZ).
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 330.0f, Plan::zwoReferencePace(-1, p));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 330.0f, Plan::zwoReferencePace(7, p));
+  p.defaultIndex = 1;
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 300.0f, Plan::zwoReferencePace(-1, p));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, Plan::zwoReferencePace(1, Plan::ZwoPaces()));
+
+  const char* xml = R"(<workout_file><sportType>run</sportType><workout>
+    <SteadyState Duration="60" Power="1.0" pace="4"/>
+    <SteadyState Duration="60" Power="1.0"/></workout></workout_file>)";
+  Plan::ZwoPaces q;
+  q.secPerKm[4] = 360;  // marathon 6:00 = 10 km/h
+  q.secPerKm[3] = 300;  // half 5:00 = 12 km/h
+  const char* err = nullptr;
+  unsigned used = 0;
+  TEST_ASSERT_TRUE(Plan::parseZwo(xml, "x", q, g_w, &err, &used));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.0f, g_w.steps[0].kmhStart);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.0f, g_w.steps[1].kmhStart);  // default: half
+  TEST_ASSERT_EQUAL_UINT((1u << 4) | (1u << 3), used);
+}
+
 void test_zwo_distance_and_errors() {
   const char* dist = R"(<workout_file><sportType>run</sportType><durationType>distance</durationType>
     <workout><SteadyState Duration="400" Power="1.0" pace="2"/></workout></workout_file>)";
   const char* err = nullptr;
-  TEST_ASSERT_TRUE(Plan::parseZwo(dist, "Track 400", 300, g_w, &err));
+  TEST_ASSERT_TRUE(Plan::parseZwo(dist, "Track 400", fiveK(300), g_w, &err));
   TEST_ASSERT_EQUAL_STRING("Track 400", g_w.name);
   TEST_ASSERT_TRUE(g_w.steps[0].kind == Plan::Step::Kind::Distance);
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 400.0f, g_w.steps[0].amount);
@@ -419,22 +457,22 @@ void test_zwo_distance_and_errors() {
 
   const char* bike = R"(<workout_file><sportType>bike</sportType>
     <workout><SteadyState Duration="60" Power="0.5"/></workout></workout_file>)";
-  TEST_ASSERT_FALSE(Plan::parseZwo(bike, "b", 300, g_w, &err));
+  TEST_ASSERT_FALSE(Plan::parseZwo(bike, "b", fiveK(300), g_w, &err));
   TEST_ASSERT_EQUAL_STRING("not a running workout", err);
 
   // Power steps need the 5 km pace; Speed steps don't.
-  TEST_ASSERT_FALSE(Plan::parseZwo(dist, "d", 0, g_w, &err));
-  TEST_ASSERT_EQUAL_STRING("needs the profile's 5 km pace", err);
+  TEST_ASSERT_FALSE(Plan::parseZwo(dist, "d", Plan::ZwoPaces(), g_w, &err));
+  TEST_ASSERT_EQUAL_STRING("needs a race pace in the profile", err);
   const char* speed = R"(<workout_file><sportType>run</sportType>
     <workout><SteadyState Duration="60" Speed="3"/></workout></workout_file>)";
-  TEST_ASSERT_TRUE(Plan::parseZwo(speed, "s", 0, g_w, &err));
+  TEST_ASSERT_TRUE(Plan::parseZwo(speed, "s", Plan::ZwoPaces(), g_w, &err));
 
-  TEST_ASSERT_FALSE(Plan::parseZwo("hello", "x", 300, g_w, &err));
+  TEST_ASSERT_FALSE(Plan::parseZwo("hello", "x", fiveK(300), g_w, &err));
 
   // An absurd Repeat fills the step list and stops instead of looping on.
   const char* huge = R"(<workout_file><sportType>run</sportType><workout>
     <IntervalsT Repeat="1e9" OnDuration="60" OffDuration="60" OnPower="1" OffPower="0.7"/></workout></workout_file>)";
-  TEST_ASSERT_TRUE(Plan::parseZwo(huge, "h", 300, g_w, &err));
+  TEST_ASSERT_TRUE(Plan::parseZwo(huge, "h", fiveK(300), g_w, &err));
   TEST_ASSERT_EQUAL(Plan::kMaxSteps, g_w.count);
   TEST_ASSERT_TRUE(g_w.truncated);
 }
@@ -457,6 +495,46 @@ void test_speed_sync() {
   sync.commanded(11.0f, 9.6f, 20000);
   TEST_ASSERT_TRUE(sync.observe(9.6f, 21000, console) == Plan::SpeedSync::Verdict::Waiting);
   TEST_ASSERT_TRUE(sync.observe(9.6f, 23000, console) == Plan::SpeedSync::Verdict::Resend);
+}
+
+// 2026-12-01 run: 7.5 km/h step, then the 4.0 km/h walk step; the console's
+// 8 km/h preset 2 s later, and the belt settled at 7.6 - near the old 7.5. The
+// command had arrived (4.0 was shown), so this is the console, not a lost
+// command to resend.
+void test_speed_sync_preset_near_old_speed() {
+  // A real walk step (SD debug log): 4.0 commanded over 7.5, shown, then the
+  // console's 8 km/h preset and single +/- presses that end 0.1 from the old
+  // speed. That console sends no key codes, so only the speeds tell.
+  Plan::SpeedSync sync;
+  float console = 0;
+  sync.commanded(4.0f, 7.5f, 0);
+  struct Change {
+    uint32_t ms;
+    float kmh;
+  };
+  const Change changes[] = {{400, 4.0f},  {2300, 8.0f}, {3550, 7.9f}, {3750, 7.8f}, {4150, 7.7f}, {4850, 7.6f},
+                            {5000, 7.5f}, {5400, 7.4f}, {6100, 7.5f}, {6300, 7.6f}, {6700, 7.7f}, {7350, 7.6f}};
+  size_t next = 0;
+  float shown = 7.5f;
+  bool overridden = false;
+  for (uint32_t t = 200; t <= 12000 && !overridden; t += 200) {  // a status frame every 200 ms
+    while (next < sizeof(changes) / sizeof(changes[0]) && changes[next].ms <= t) shown = changes[next++].kmh;
+    const Plan::SpeedSync::Verdict v = sync.observe(shown, t, console);
+    TEST_ASSERT_TRUE(v != Plan::SpeedSync::Verdict::Resend);
+    overridden = v == Plan::SpeedSync::Verdict::ConsoleOverride;
+  }
+  TEST_ASSERT_TRUE(overridden);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 7.6f, console);
+
+  // Never shown, but the console reported a speed key: no resend either.
+  sync.commanded(4.0f, 7.5f, 30000);
+  TEST_ASSERT_TRUE(sync.observe(7.5f, 30500, console) == Plan::SpeedSync::Verdict::Waiting);
+  sync.consoleKey();
+  TEST_ASSERT_TRUE(sync.observe(7.5f, 33000, console) == Plan::SpeedSync::Verdict::ConsoleOverride);
+  // Without the key it would have been a lost command.
+  sync.commanded(4.0f, 7.5f, 40000);
+  TEST_ASSERT_TRUE(sync.observe(7.5f, 40500, console) == Plan::SpeedSync::Verdict::Waiting);
+  TEST_ASSERT_TRUE(sync.observe(7.5f, 43000, console) == Plan::SpeedSync::Verdict::Resend);
 }
 
 // ---------------------------------------------------------------------------
@@ -578,8 +656,10 @@ int main(int, char**) {
   RUN_TEST(test_diagnostic_workout);
   RUN_TEST(test_intervals_steps_leave_incline);
   RUN_TEST(test_zwo_run);
+  RUN_TEST(test_zwo_paces);
   RUN_TEST(test_zwo_distance_and_errors);
   RUN_TEST(test_speed_sync);
+  RUN_TEST(test_speed_sync_preset_near_old_speed);
   RUN_TEST(test_fit_export);
   return UNITY_END();
 }

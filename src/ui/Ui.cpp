@@ -33,8 +33,6 @@ Hit s_hits[kMaxHits];
 int s_hitCount = 0;
 
 uint8_t s_held = 0;
-uint32_t s_heldSince = 0;
-uint32_t s_lastRepeat = 0;
 bool s_ignoreUntilRelease = false;
 uint32_t s_ignoreSince = 0;
 uint32_t s_lastTouchLog = 0;
@@ -49,10 +47,6 @@ void clearHits() {
 
 void addHit(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t id) {
   if (s_hitCount < kMaxHits && id != Ui::kNone) s_hits[s_hitCount++] = Hit{x, y, w, h, id};
-}
-
-bool repeats(uint8_t id) {
-  return id == Ui::kSpeedDown || id == Ui::kSpeedUp || id == Ui::kInclineDown || id == Ui::kInclineUp;
 }
 
 // ---- drawing helpers --------------------------------------------------------
@@ -124,7 +118,9 @@ struct RunCache {
 };
 RunCache s_run;
 
-enum Field { fSpeed, fTarget, fTargetLabel, fHr, fDist, fTime, fIncl, fRow2a, fRow2b, fRow2c, fStep, fTitle, fCount };
+enum Field {
+  fSpeed, fTarget, fTargetLabel, fHr, fDist, fTime, fIncl, fRow2a, fRow2b, fRow2c, fRow3a, fRow3b, fStep, fTitle, fCount
+};
 
 // Draws `text` only if it (or its colour) changed since last time.
 void field(Field f, const String& text, int16_t x, int16_t y, uint8_t datum, uint8_t font, uint16_t color,
@@ -139,7 +135,8 @@ void field(Field f, const String& text, int16_t x, int16_t y, uint8_t datum, uin
   tft.setTextPadding(0);
 }
 
-constexpr int16_t kRow1Y = 122, kRow2Y = 156, kRowH = 30, kCellW = 106;
+constexpr int16_t kRow1Y = 122, kRow2Y = 156, kRow3Y = 190, kRowH = 30, kCellW = 106;
+// While running, row 3 shares the bottom bar with the pause button (column 2).
 
 void cellLabel(int col, int16_t rowY, const char* label) {
   tft.setTextDatum(TL_DATUM);
@@ -163,7 +160,8 @@ void drawRunButtons(const Ui::RunView& v) {
   s_held = 0;
   s_ignoreUntilRelease = true;
   s_ignoreSince = millis();
-  tft.fillRect(0, kBarY - 2, kScreenW, kScreenH - kBarY + 2, kBg);
+  tft.fillRect(0, kRow3Y - 2, kScreenW, kScreenH - kRow3Y + 2, kBg);
+  s_run.text[fRow3a] = s_run.text[fRow3b] = "\x01";  // redraw row 3 when it comes back
   switch (v.mode) {
     case Ui::RunMode::Connecting:
     case Ui::RunMode::Ready: {
@@ -182,18 +180,13 @@ void drawRunButtons(const Ui::RunView& v) {
       button(2, kBarY, 96, kBarH, "Cancel", Ui::kGrey, Ui::kCancel, 4);
       break;
     case Ui::RunMode::Running:
-      button(2, kBarY, 58, kBarH, "-", Ui::kBlue, Ui::kSpeedDown, 4);
-      button(64, kBarY, 58, kBarH, "+", Ui::kBlue, Ui::kSpeedUp, 4);
-      button(130, kBarY, 58, kBarH, "-", 0x3186, Ui::kInclineDown, 4);
-      button(192, kBarY, 58, kBarH, "+", 0x3186, Ui::kInclineUp, 4);
-      button(258, kBarY, 60, kBarH, "II", Ui::kAmber, Ui::kPause, 4);
-      tft.setTextColor(kLabel, Ui::kBlue);
-      tft.setTextDatum(TC_DATUM);
-      tft.drawString("speed", 31, kBarY + 2, 1);
-      tft.drawString("speed", 93, kBarY + 2, 1);
-      tft.setTextColor(kLabel, 0x3186);
-      tft.drawString("incline", 159, kBarY + 2, 1);
-      tft.drawString("incline", 221, kBarY + 2, 1);
+      // Speed and incline are changed on the console; the screen only pauses.
+      button(2 * kCellW + 2, kBarY, kScreenW - 2 * kCellW - 4, kBarH, "II", Ui::kAmber, Ui::kPause, 4);
+      if (v.workout) {
+        tft.drawFastHLine(0, kRow3Y - 2, 2 * kCellW, 0x2104);
+        cellLabel(0, kRow3Y, "PACE");
+        cellLabel(1, kRow3Y, "KCAL");
+      }
       break;
     case Ui::RunMode::Paused:
       if (v.workout && !v.finished) {
@@ -208,6 +201,8 @@ void drawRunButtons(const Ui::RunView& v) {
   }
   s_run.mode = mode;
 }
+
+float avgPace(const Ui::RunView& v) { return v.distanceKm > 0.01f ? v.movingS / v.distanceKm : 0; }
 
 uint16_t hrColor(int zone) {
   if (zone < 0) return TFT_WHITE;
@@ -287,12 +282,6 @@ uint8_t pollTouch() {
   }
   if (id != s_held) {
     s_held = id;
-    s_heldSince = now;
-    s_lastRepeat = now;
-    return id;
-  }
-  if (repeats(id) && now - s_heldSince > 500 && now - s_lastRepeat > 150) {
-    s_lastRepeat = now;
     return id;
   }
   return kNone;
@@ -508,7 +497,8 @@ void runBegin(const RunView& v, const Plan::Workout* wk, const Plan::Zones& zone
     cellLabel(2, kRow2Y, "NEXT");
   } else {
     cellLabel(0, kRow2Y, "PACE");
-    cellLabel(1, kRow2Y, "KCAL");
+    cellLabel(1, kRow2Y, "AVG");
+    cellLabel(2, kRow2Y, "KCAL");
   }
   tft.drawFastHLine(0, kRow1Y - 2, kScreenW, 0x2104);
   tft.drawFastHLine(0, kRow2Y - 2, kScreenW, 0x2104);
@@ -604,10 +594,16 @@ void runUpdate(const RunView& v) {
     }
   } else {
     cellValue(fRow2a, 0, kRow2Y, formatPace(v.paceSecPerKm), TFT_WHITE);
-    cellValue(fRow2b, 1, kRow2Y, String(v.kcal), TFT_WHITE);
+    cellValue(fRow2b, 1, kRow2Y, formatPace(avgPace(v)), TFT_WHITE);
+    cellValue(fRow2c, 2, kRow2Y, String(v.kcal), TFT_WHITE);
   }
 
   drawRunButtons(v);
+  // Row 3 (after the bar, which clears it on a mode change).
+  if (v.workout && v.mode == RunMode::Running) {
+    cellValue(fRow3a, 0, kRow3Y, formatPace(v.paceSecPerKm), TFT_WHITE);
+    cellValue(fRow3b, 1, kRow3Y, String(v.kcal), TFT_WHITE);
+  }
 }
 
 void runEnd() {

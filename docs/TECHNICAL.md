@@ -92,7 +92,11 @@ are joined back together.
 - speed = `b[7]/10`
 - incline = `(b2<<8|b3)`, then −1000 (or −65512 if above 10000), ÷10,
   clamped at ≥ 0
-- console key = `b[22]`: 06 start, 07 stop
+- console key = `b[22]`: 06 start, 07 stop (per QZ). The T900C tested here
+  leaves it at 00 for every key (Start, Stop, +/-, presets), so console use
+  shows up only as speed changes.
+- `f0 bd` (23 bytes) is the reply to a speed/incline command and echoes the
+  speed; it is not a key event.
 
 **Distance and climb** are integrated from the reported speed and incline,
 the same way QZ does it.
@@ -126,9 +130,18 @@ an `Incline` attribute use it.
 XML library):
 - `<sportType>` must contain `run`; `<durationType>distance` makes every
   `Duration` a distance in metres.
-- Speed = Power × reference speed. The reference is the profile's 5 km pace
-  for `pace="1"` (or no `pace`), and Riegel (`pace × (d/5000)^0.06`) for
-  0 = mile, 2 = 10 km, 3 = half, 4 = marathon.
+- Speed = Power × reference speed (`3600 / pace`), as QZ's `speedFromPace`.
+  The reference is the profile's race pace for the step's `pace` index:
+  0 = mile, 1 = 5 km, 2 = 10 km, 3 = half, 4 = marathon. No `pace`, or
+  another value, uses the profile's default pace (half marathon, QZ's
+  default `pace_default`).
+- A pace left empty is derived from the set pace nearest in distance (by
+  distance ratio, ties to the shorter) with Riegel:
+  `pace₂ = pace₁ × (d₂/d₁)^0.06`.
+- NVS keys per profile: `pacemile`, `pace5k`, `pace10k`, `pacehalf`,
+  `pacemar` (s/km, 0 = not set), `pacedef` (index).
+- The preview shows the paces the file uses, e.g. `5k 5:00  HM ~5:30`; `~`
+  marks a derived one.
 - SteadyState (`Power`, or `PowerLow`, or `Speed` in m/s), IntervalsT
   (unrolled into on/off steps), Ramp/Warmup/Cooldown (PowerLow at the start,
   PowerHigh at the end, either way), FreeRide/MaxEffort (no target).
@@ -141,13 +154,16 @@ XML library):
   A file is read whole (at most 32 KB) and parsed into the run's workout.
 
 **Manual overrides:**
-- On-screen +/- holds until the next step.
+- Speed and incline are only changed on the console (the screen has no
+  buttons for them). A console speed change holds until the next step.
 - Console +/- is detected by `SpeedSync`. The reported speed must settle (2 s
   unchanged) at a value that is neither what was commanded nor what it was
-  before, and only after the 2.5 s command grace period. Then it is treated
-  the same way as an on-screen override.
+  before, and only after the 2.5 s command grace period. Then it becomes the
+  step's override.
 - A command that the belt ignores (speed stays where it was) is resent up to
-  twice.
+  twice, but only while the commanded speed has not been reported yet. Once
+  it has, any later change is the runner's own, even one that ends up next to
+  the old speed (e.g. a preset and a few - presses).
 
 **Zones:** `GET /api/v1/athlete/{id}/sport-settings/Run` → `threshold_pace`
 (m/s), `pace_zones` (upper bounds, % of threshold speed) and `hr_zones`. They
@@ -294,7 +310,7 @@ Changing the table moves LittleFS, which is then formatted on the next boot
 | `[run]` | step changes, pauses, console keys, console overrides, resends |
 | `[icu]` | workouts found today |
 | `[zwo]` | a `.zwo` file picked from the library: steps, or why it was refused |
-| `[job]` | upload progress and errors |
+| `[job]` | upload progress and errors (results also go to `/upload.log` on LittleFS, about 8 KB kept, shown on the Recordings page) |
 | `[ble]` | BLE stack on/off, with free heap |
 | `[heap]` | free heap at boot, failed allocations |
 | `[sd]` | card mount, archive copies, debug log open/close, card errors |
@@ -310,8 +326,8 @@ Safety key clipped on; stand on the side rails, not on the belt.
 2. Set the profile's free-run speed to about 2 km/h on the setup page. Press
    **START**. After the countdown the belt should start, and the console
    should show time / kcal / distance / HR.
-3. Press +/- on the screen, then on the console. On the console, a
-   `[run] console set` line should appear once the speed settles.
+3. Press +/- on the console. A `[run] console set` line should appear once
+   the speed settles.
 4. Press the console's Stop key. The belt stops and the screen shows PAUSED.
    Resume. Finish → Upload.
 5. Check Strava (Virtual Run, with HR) and intervals.icu, then delete the test

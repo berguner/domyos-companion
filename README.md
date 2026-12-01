@@ -66,7 +66,7 @@ Landscape 320×240:
 │ 11.7             │                            │
 │ KM    3.42 │ TIME  21:07 │ INCL%  1.0         │
 │ LEFT  4:12 │ LEFT m  820 │ NEXT   7.5         │
-│ [ - ][ + ]speed [ - ][ + ]incline    [ II ]   │
+│ PACE  5:08 │ KCAL    312 │    [   II   ]      │
 └───────────────────────────────────────────────┘
 ```
 
@@ -78,12 +78,14 @@ Landscape 320×240:
 - **Heart rate** is coloured by the intervals.icu HR zones.
 - **LEFT** shows the time and distance left in the current step. The value
   the step is measured by is white. The other is an estimate and is dimmed.
-- **Speed and incline buttons:** the on-screen +/- (or the console's own
-  keys) override the plan **until the next step**.
+- **Speed and incline** are changed on the treadmill console (+/- or the
+  preset keys). A change overrides the plan **until the next step**. The
+  screen has no speed buttons, which leaves room for current **PACE** and
+  **KCAL** in the bottom row.
 - **Pause:** the console's Stop key, or **II**, stops the belt and the timer.
   From the pause screen you can Resume, Skip a step, or Finish.
-- **Free run:** shows the current pace instead of the interval bars. The
-  average pace is on the summary at the end.
+- **Free run:** shows the current pace, the average pace and kcal instead of
+  the interval bars.
 
 ## Getting started
 
@@ -103,7 +105,8 @@ Landscape 320×240:
 3. **Setup page.** Open `http://domyos.local/`. The IP address shown on the
    device's **Setup** screen also works. For each profile, set:
    - **Name and weight.** Weight is used for calories.
-   - **5 km pace** (m:ss per km). Only `.zwo` workouts use it; see below.
+   - **Race paces** (1 mile, 5 km, 10 km, half marathon, marathon, in m:ss
+     per km). Only `.zwo` workouts use them; see below. One is enough.
    - **intervals.icu athlete ID and API key**, from intervals.icu → Settings
      → Developer Settings. **Test intervals.icu** checks them and also loads
      the pace and HR zones.
@@ -152,11 +155,16 @@ calculates for the athlete. Supported:
 **`.zwo` files** are read the way QZ reads them:
 - Only running workouts (`<sportType>run</sportType>`) are accepted; bike
   files are refused.
-- `Power` is a fraction of the speed of the profile's **5 km pace**:
-  `Power="0.85"` is 85 % of 5 km speed.
-- `pace="0"/"2"/"3"/"4"` (mile, 10 km, half and full marathon pace) are
-  derived from the 5 km pace with Riegel's formula. QZ has a separate setting
-  for each.
+- `Power` is a fraction of the speed of one of the profile's **race paces**,
+  as in QZ. The step's `pace` attribute picks which one: `0` = 1 mile,
+  `1` = 5 km, `2` = 10 km, `3` = half marathon, `4` = marathon. For example,
+  `Power="0.85" pace="1"` is 85 % of 5 km speed.
+- Steps without `pace` use the profile's default pace: half marathon, like
+  QZ, unless you change it on the setup page.
+- You don't have to enter all five. An empty pace is worked out from the
+  nearest one you entered with Riegel's formula, and the setup page shows the
+  value it will use. The workout preview lists the paces a file uses; `~`
+  marks a worked-out one.
 - `Speed` (m/s), `Incline`, `IntervalsT`, `Ramp`/`Warmup`/`Cooldown`,
   `FreeRide` and `durationType` distance are supported.
 - The upload is named after the file's `<name>`. It isn't matched to an
@@ -189,6 +197,9 @@ Workout behaviour that differs from QZ:
 - If Wi-Fi or an upload fails, the run stays queued. It is retried on the next
   boot, or from **Recordings** on the setup page. There you can also download
   FIT files and delete runs.
+- The **Upload log** at the bottom of *Recordings* keeps one line per upload
+  attempt (time, service, result or full error, free memory), so a failure
+  can be looked into without a PC attached.
 - If power is lost mid-run, the next boot offers to save what was recorded.
 - **microSD card (optional):** every saved run's `.fit` and `.rec` are also
   copied to `/runs` on the card, so they are kept and can be read on a PC.
@@ -265,8 +276,8 @@ technical notes.
   - intervals.icu download and upload
   - Strava upload
   - the SD card
-- **Not yet confirmed on real hardware:** detection of the console's +/-
-  override, and the `.zwo` library (it is covered by unit tests).
+- **Not yet confirmed on real hardware:** the `.zwo` library (it is covered by
+  unit tests).
 - Only one treadmill model has been tested. Speed is capped at 18 km/h and
   incline at 0-10 % (`include/Config.h`); adjust these for your model.
 - The display and touch settings are for the two-USB ST7789 CYD.

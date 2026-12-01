@@ -19,6 +19,8 @@ void SpeedSync::reset() {
   m_stable = -1;
   m_stableSinceMs = 0;
   m_resends = 0;
+  m_reached = false;
+  m_keySeen = false;
 }
 
 void SpeedSync::commanded(float kmh, float reportedNow, uint32_t nowMs) {
@@ -26,6 +28,8 @@ void SpeedSync::commanded(float kmh, float reportedNow, uint32_t nowMs) {
   m_cmd = kmh;
   m_prior = reportedNow;
   m_cmdMs = nowMs;
+  m_reached = false;
+  m_keySeen = false;
 }
 
 SpeedSync::Verdict SpeedSync::observe(float reported, uint32_t nowMs, float& consoleKmh) {
@@ -36,12 +40,13 @@ SpeedSync::Verdict SpeedSync::observe(float reported, uint32_t nowMs, float& con
   if (m_cmd < 0) return Verdict::InSync;
   if (fabsf(reported - m_cmd) < kTolerance) {
     m_resends = 0;
+    m_reached = true;
     return Verdict::InSync;
   }
   if (since(nowMs, m_stableSinceMs) < kSettleMs) return Verdict::Waiting;
   if (since(nowMs, m_cmdMs) < kCommandGraceMs) return Verdict::Waiting;
 
-  if (fabsf(reported - m_prior) < kTolerance && m_resends < kMaxResends) {
+  if (!m_reached && !m_keySeen && fabsf(reported - m_prior) < kTolerance && m_resends < kMaxResends) {
     m_resends++;
     m_cmdMs = nowMs;
     return Verdict::Resend;
@@ -51,6 +56,8 @@ SpeedSync::Verdict SpeedSync::observe(float reported, uint32_t nowMs, float& con
   m_cmd = reported;
   m_prior = reported;
   m_resends = 0;
+  m_reached = true;
+  m_keySeen = false;
   return Verdict::ConsoleOverride;
 }
 

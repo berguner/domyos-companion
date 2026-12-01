@@ -61,12 +61,12 @@ String page(const String& title, const String& body) {
          "body{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:12px;background:#111;color:#eee}"
          "a{color:#6af}h1{font-size:1.4em}h2{font-size:1.1em;margin-top:1.6em;border-bottom:1px solid #333}"
          "label{display:block;margin:.6em 0 .2em;color:#aaa;font-size:.9em}"
-         "input[type=text],input[type=password],input[type=number],input[type=url]{width:100%;box-sizing:border-box;"
+         "input[type=text],input[type=password],input[type=number],input[type=url],select{width:100%;box-sizing:border-box;"
          "padding:8px;background:#222;color:#eee;border:1px solid #444;border-radius:6px}"
          "button,.btn{display:inline-block;margin:.6em .4em 0 0;padding:8px 14px;background:#2a6;color:#fff;border:0;"
          "border-radius:6px;text-decoration:none;font-size:1em}.warn{background:#a33}.grey{background:#555}"
          "table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid #333;text-align:left;"
-         "font-size:.9em}.ok{color:#5d5}.bad{color:#e66}.muted{color:#888;font-size:.9em}code{color:#fc6}"
+         "font-size:.9em}.ok{color:#5d5}.bad{color:#e66}.muted{color:#888;font-size:.9em}code{color:#fc6}pre{white-space:pre-wrap;word-break:break-word;font-size:.8em}"
          "form.inline{display:inline}</style></head><body>");
   h += "<h1>" + esc(title) + "</h1>";
   h += body;
@@ -199,9 +199,26 @@ void handleProfileGet() {
        String(p.weightKg, 1) + ">";
   b += "<label>Free run start speed (km/h)</label><input type=number step=0.1 name=freekmh value=" +
        String(p.freeRunKmh, 1) + ">";
-  b += "<label>5 km pace (m:ss per km) - sets the speeds of .zwo workouts from the SD card, like QZ's "
-       "&quot;5 km pace&quot;</label><input type=text name=pace5k placeholder='5:07' value=\"" +
-       (p.pace5k > 0 ? formatPaceMs(p.pace5k) : String()) + "\">";
+
+  // Race paces, as QZ's pace settings.
+  static const char* kPaceLabels[Plan::kZwoPaces] = {"1 mile", "5 km", "10 km", "Half marathon", "Marathon"};
+  b += "<h2>Race paces (.zwo workouts)</h2><p class=muted>Speeds in <code>.zwo</code> files from the SD card are a "
+       "fraction of one of these paces, picked by the step's <code>pace</code> attribute (0 = 1 mile &hellip; 4 = "
+       "marathon), as in QZ. Enter m:ss per km. A pace left empty is worked out from the nearest one you did "
+       "enter (Riegel's formula); the grey value shows what would be used.</p>";
+  for (int k = 0; k < Plan::kZwoPaces; k++) {
+    const float own = p.zwo.secPerKm[k];
+    const float derived = own > 0 ? 0 : Plan::zwoReferencePace(k, p.zwo);
+    b += "<label>" + String(kPaceLabels[k]) + " pace</label><input type=text name=pace" + String(k) +
+         " placeholder='" + (derived > 0 ? formatPaceMs(derived) : String("m:ss")) + "' value=\"" +
+         (own > 0 ? formatPaceMs(own) : String()) + "\">";
+  }
+  b += "<label>Steps without a <code>pace</code> attribute use</label><select name=pacedef>";
+  for (int k = 0; k < Plan::kZwoPaces; k++) {
+    b += "<option value=" + String(k) + (p.zwo.defaultIndex == k ? " selected" : "") + ">" + kPaceLabels[k] +
+         " pace</option>";
+  }
+  b += "</select>";
 
   b += "<h2>intervals.icu</h2><p class=muted>Settings &rarr; Developer Settings on intervals.icu shows the athlete "
        "ID and API key.</p>";
@@ -260,17 +277,21 @@ void handleProfilePost() {
   if (w > 20 && w < 250) p.weightKg = w;
   const float f = s_server.arg("freekmh").toFloat();
   if (f >= 1 && f <= kMaxSpeedKmh) p.freeRunKmh = f;
-  {
+  for (int k = 0; k < Plan::kZwoPaces; k++) {
     // "m:ss" (or plain seconds); empty clears it.
-    String v = s_server.arg("pace5k");
+    String v = s_server.arg("pace" + String(k));
     v.trim();
     const int colon = v.indexOf(':');
     const float s = colon >= 0 ? v.substring(0, colon).toInt() * 60.0f + v.substring(colon + 1).toFloat() : v.toFloat();
     if (v.isEmpty()) {
-      p.pace5k = 0;
-    } else if (s >= 150 && s <= 900) {  // 2:30 to 15:00 per km
-      p.pace5k = s;
+      p.zwo.secPerKm[k] = 0;
+    } else if (s >= 120 && s <= 1200) {  // 2:00 to 20:00 per km
+      p.zwo.secPerKm[k] = s;
     }
+  }
+  if (s_server.hasArg("pacedef")) {
+    const int d = s_server.arg("pacedef").toInt();
+    if (d >= 0 && d < Plan::kZwoPaces) p.zwo.defaultIndex = d;
   }
   copyArg("icuid", p.icuAthlete, sizeof(p.icuAthlete), false);
   copyArg("icukey", p.icuKey, sizeof(p.icuKey), true);
@@ -431,6 +452,9 @@ void handleRuns() {
   }
   b += "</table>";
   if (n == 0) b += "<p class=muted>No recordings.</p>";
+  const String log = Storage::uploadLog();
+  b += "<h2>Upload log</h2>";
+  b += log.length() ? "<pre>" + esc(log) + "</pre>" : String("<p class=muted>No uploads yet.</p>");
   send("Recordings", b);
 }
 

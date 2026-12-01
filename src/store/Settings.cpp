@@ -4,6 +4,10 @@
 
 namespace {
 
+// NVS keys of the .zwo race paces, by `pace` index. "pace5k" predates the
+// others and keeps its name so saved values survive.
+const char* const kPaceKeys[Plan::kZwoPaces] = {"pacemile", "pace5k", "pace10k", "pacehalf", "pacemar"};
+
 SemaphoreHandle_t s_lock = nullptr;
 GlobalSettings s_global;
 Profile s_profiles[kMaxProfiles];
@@ -51,7 +55,10 @@ void loadProfile(int index, Profile& out) {
   getStr(p, "name", out.name, sizeof(out.name));
   if (p.isKey("weight")) out.weightKg = p.getFloat("weight", out.weightKg);
   if (p.isKey("freekmh")) out.freeRunKmh = p.getFloat("freekmh", out.freeRunKmh);
-  if (p.isKey("pace5k")) out.pace5k = p.getFloat("pace5k", 0);
+  for (int i = 0; i < Plan::kZwoPaces; i++) {
+    if (p.isKey(kPaceKeys[i])) out.zwo.secPerKm[i] = p.getFloat(kPaceKeys[i], 0);
+  }
+  if (p.isKey("pacedef")) out.zwo.defaultIndex = p.getUChar("pacedef", 3);
   getAddr(p, "hrm", out.hrm);
   getStr(p, "hrmname", out.hrmName, sizeof(out.hrmName));
   getStr(p, "icuid", out.icuAthlete, sizeof(out.icuAthlete));
@@ -78,7 +85,8 @@ void storeProfile(int index, const Profile& in) {
   p.putString("name", in.name);
   p.putFloat("weight", in.weightKg);
   p.putFloat("freekmh", in.freeRunKmh);
-  p.putFloat("pace5k", in.pace5k);
+  for (int i = 0; i < Plan::kZwoPaces; i++) p.putFloat(kPaceKeys[i], in.zwo.secPerKm[i]);
+  p.putUChar("pacedef", (uint8_t)in.zwo.defaultIndex);
   putAddr(p, "hrm", in.hrm);
   p.putString("hrmname", in.hrmName);
   p.putString("icuid", in.icuAthlete);

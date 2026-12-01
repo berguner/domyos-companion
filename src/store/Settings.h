@@ -4,6 +4,7 @@
 
 #include "Config.h"
 #include "Workout.h"
+#include "Zwo.h"
 
 struct BleAddr {
   uint8_t val[6] = {0};
@@ -17,7 +18,7 @@ struct Profile {
   char name[24] = {0};
   float weightKg = 70.0f;
   float freeRunKmh = kFreeRunStartKmh;
-  float pace5k = 0;  // s/km, for .zwo workouts from the SD card; 0 = not set
+  Plan::ZwoPaces zwo;  // race paces for .zwo workouts from the SD card
 
   BleAddr hrm;
   char hrmName[24] = {0};

@@ -63,6 +63,7 @@ Ui::RunMode s_mode = Ui::RunMode::Connecting;
 uint32_t s_countdownStartMs = 0;
 bool s_recording = false;
 uint32_t s_wallStartMs = 0;   // recording t = seconds since this
+uint32_t s_stampMs = 0;       // while a moving second is processed: its scheduled time
 uint32_t s_movingS = 0;
 uint32_t s_lastSecondMs = 0;
 double s_baseOdo = 0;
@@ -226,18 +227,27 @@ void pickZwo(const String& rel, const String& fileName) {
     return;
   }
   const char* err = nullptr;
-  const bool ok = Plan::parseZwo(xml.c_str(), withoutZwo(fileName).c_str(), s_profile.pace5k, s_workout, &err);
+  unsigned used = 0;
+  const bool ok =
+      Plan::parseZwo(xml.c_str(), withoutZwo(fileName).c_str(), s_profile.zwo, s_workout, &err, &used);
   xml = String();
   if (!ok) {
     Serial.printf("[zwo] %s: %s\n", rel.c_str(), err);
     s_libNote = withoutZwo(fileName) + ": " + err;
-    if (s_profile.pace5k <= 0) s_libNote += " (setup page)";
+    if (!s_profile.zwo.any()) s_libNote += " (setup page)";
     showLibrary();
     return;
   }
   Serial.printf("[zwo] %s: %u steps, %.0f s, %.0f m\n", rel.c_str(), (unsigned)s_workout.count,
                 s_workout.totalSeconds, s_workout.totalMetres);
-  s_previewNote = s_profile.pace5k > 0 ? "5 km pace " + Ui::formatPace(s_profile.pace5k) : String();
+  // The reference paces the steps use, "~" where derived from another one.
+  s_previewNote = "";
+  for (int k = 0; k < Plan::kZwoPaces; k++) {
+    if (!(used & (1u << k))) continue;
+    if (s_previewNote.length()) s_previewNote += "  ";
+    s_previewNote += String(Plan::zwoPaceName(k)) + (s_profile.zwo.secPerKm[k] > 0 ? " " : " ~") +
+                     Ui::formatPace(Plan::zwoReferencePace(k, s_profile.zwo));
+  }
   showPreview();
 }
 
@@ -304,7 +314,11 @@ void logEntry(uint8_t kind) {
   if (!s_recording) return;
   const Telemetry t = Tele::snapshot();
   Log::Entry e;
-  e.t = elapsedSince(s_wallStartMs) / 1000;
+  // Samples are stamped with their second's scheduled time, not when the loop
+  // got to it: otherwise a late loop pass repeats one second and skips the next.
+  const uint32_t at = s_stampMs ? s_stampMs : millis();
+  const int32_t sinceStart = (int32_t)(at - s_wallStartMs);
+  e.t = sinceStart > 0 ? (uint32_t)sinceStart / 1000 : 0;
   e.distM = (float)(t.odometerM - s_baseOdo);
   e.altM = (float)(t.climbM - s_baseClimb);
   e.speedX100 = (uint16_t)lroundf(t.speedKmh * 100);
@@ -500,6 +514,10 @@ void runLoop(uint8_t touchId) {
   uint8_t key;
   while (Tele::popButton(key)) {
     Dbg::printf("[run] console key 0x%02x\n", key);
+    // Speed +/- and the preset keys (0x0e and up: speed and incline presets).
+    if (key == (uint8_t)Domyos::Button::SpeedUp || key == (uint8_t)Domyos::Button::SpeedDown || key >= 0x0e) {
+      s_sync.consoleKey();
+    }
     if (key == (uint8_t)Domyos::Button::Start &&
         (s_mode == Ui::RunMode::Ready || s_mode == Ui::RunMode::Paused)) {
       startCountdown();
@@ -539,21 +557,6 @@ void runLoop(uint8_t touchId) {
     case Ui::kFinish:
       finishRun();
       return;
-    case Ui::kSpeedDown:
-    case Ui::kSpeedUp: {
-      const float base = s_cmdKmh > 0 ? s_cmdKmh : t.speedKmh;
-      const float k = clampSpeed(base + (touchId == Ui::kSpeedUp ? kSpeedStep : -kSpeedStep));
-      command(k, s_cmdIncline);
-      if (s_isWorkout) s_runner.setOverride(k);
-      break;
-    }
-    case Ui::kInclineDown:
-    case Ui::kInclineUp: {
-      const float base = s_cmdIncline;
-      command(s_cmdKmh > 0 ? s_cmdKmh : t.speedKmh,
-              base + (touchId == Ui::kInclineUp ? kInclineStep : -kInclineStep));
-      break;
-    }
     default:
       break;
   }
@@ -570,7 +573,9 @@ void runLoop(uint8_t touchId) {
     // Every second of moving time.
     while (elapsedSince(s_lastSecondMs) >= 1000 && s_state == State::Run && s_mode == Ui::RunMode::Running) {
       s_lastSecondMs += 1000;
+      s_stampMs = s_lastSecondMs;
       secondTick();
+      s_stampMs = 0;
     }
     if (s_state != State::Run) return;
 

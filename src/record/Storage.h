@@ -58,4 +58,10 @@ void deleteRun(const String& base);
 // Keeps flash from filling: drops the oldest fully-uploaded runs.
 void prune();
 
+// ---- upload log ------------------------------------------------------------
+// One line per upload attempt in /upload.log (newest last, a few KB kept),
+// shown on the Recordings page: the board is rarely on a PC when it uploads.
+void logUpload(const String& line);
+String uploadLog();
+
 }  // namespace Storage
