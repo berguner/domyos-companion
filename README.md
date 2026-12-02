@@ -23,6 +23,10 @@ There is no phone, no app and no cloud service of its own. Each household
 member gets a profile with their own heart rate strap, intervals.icu account
 and Strava connection.
 
+<p align="center">
+  <img src="docs/images/workout-running.jpg" width="360" alt="Domyos Companion on a Domyos T900C, mid-workout, above the treadmill console">
+</p>
+
 > **This is a hobby project.** It is not affiliated with Decathlon/Domyos,
 > Strava, intervals.icu or QZ. It drives a machine you stand on. Keep the
 > treadmill's safety key clipped on, and test it the first time standing on
@@ -54,6 +58,10 @@ and Strava connection.
 | **Software** | [PlatformIO](https://platformio.org/) (`pip install platformio`) to build and flash. |
 
 ## Screens
+
+| Workout preview | Running | Paused | Run summary |
+|---|---|---|---|
+| <img src="docs/images/workout-preview.jpg" width="200" alt="Workout preview with interval bars and Back/Start buttons"> | <img src="docs/images/workout-running.jpg" width="200" alt="Workout screen during a run"> | <img src="docs/images/workout-paused.jpg" width="200" alt="Pause screen with Resume, Skip and Finish"> | <img src="docs/images/run-summary.jpg" width="200" alt="Run summary with Discard, Keep going and Upload"> |
 
 Landscape 320×240:
 
