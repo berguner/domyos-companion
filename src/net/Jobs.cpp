@@ -82,15 +82,38 @@ bool runFetchDay() {
   return true;
 }
 
+// Heap when the current attempt began (see withRetries).
+uint32_t s_freeBefore = 0, s_blockBefore = 0;
+
 // Kept on flash (Recordings page) as well as on serial.
 void logResult(const String& base, const char* service, const Https::Result& r, const String& msg) {
-  char tail[48];
-  snprintf(tail, sizeof(tail), " (heap free %u, largest block %u)", (unsigned)ESP.getFreeHeap(),
-           (unsigned)ESP.getMaxAllocHeap());
+  char tail[96];
+  snprintf(tail, sizeof(tail), " (heap free %u, largest block %u; before: %u, %u)", (unsigned)ESP.getFreeHeap(),
+           (unsigned)ESP.getMaxAllocHeap(), (unsigned)s_freeBefore, (unsigned)s_blockBefore);
   const String text = base + " " + service + ": " +
                       (r.ok() ? "OK " + msg : "FAILED status " + String(r.status) + " " + msg) + tail;
   Serial.printf("[job] %s\n", text.c_str());
   Storage::logUpload(text);
+}
+
+// The request never reached the server whole (no connection, or it broke
+// while the headers or file were being sent), so sending it again cannot make
+// a duplicate. A safety net for network trouble.
+bool unsent(const Https::Result& r) { return r.status <= -1 && r.status >= -4; }
+constexpr int kAttempts = 3;
+
+// Runs `attempt` until it succeeds, fails for good, or kAttempts are used.
+template <typename F>
+Https::Result withRetries(const String& base, const char* service, int row, F attempt) {
+  for (int i = 1;; i++) {
+    s_freeBefore = ESP.getFreeHeap();
+    s_blockBefore = ESP.getMaxAllocHeap();
+    Https::Result r = attempt();
+    if (r.ok() || !unsent(r) || i == kAttempts) return r;
+    logResult(base, service, r, r.error + " (will retry)");
+    line(row, String(service) + ": retrying (" + String(i + 1) + "/" + String(kAttempts) + ")...");
+    delay(5000 * i);
+  }
 }
 
 void uploadOne(const String& base, int& row) {
@@ -105,8 +128,8 @@ void uploadOne(const String& base, int& row) {
     line(row++, title + ": no FIT file", kFail);
     return;
   }
-  File fit = LittleFS.open(Storage::fitPath(base), FILE_READ);
-  if (!fit) return;
+  // Each upload opens the file itself (see Https::postMultipart).
+  const String fitPath = Storage::fitPath(base);
   const String fileName = "domyos-" + base + ".fit";
 
   if (u.icu == Storage::State::Pending) {
@@ -116,7 +139,8 @@ void uploadOne(const String& base, int& row) {
       u.icuMsg = "not set up";
     } else {
       String id;
-      Https::Result r = Intervals::upload(p, fit, fileName, title, h.eventId, id);
+      Https::Result r = withRetries(base, "intervals.icu", row,
+                                    [&] { return Intervals::upload(p, fitPath, fileName, title, h.eventId, id); });
       if (r.ok()) {
         u.icu = Storage::State::Done;
         u.icuMsg = id;
@@ -138,7 +162,8 @@ void uploadOne(const String& base, int& row) {
       u.stravaMsg = "not connected";
     } else {
       String id;
-      Https::Result r = Strava::upload(u.profile, fit, fileName, title, id);
+      Https::Result r =
+          withRetries(base, "Strava", row, [&] { return Strava::upload(u.profile, fitPath, fileName, title, id); });
       if (r.ok()) {
         u.strava = Storage::State::Done;
         u.stravaMsg = id;
@@ -152,7 +177,6 @@ void uploadOne(const String& base, int& row) {
     line(row++, "Strava: " + String(u.strava == Storage::State::Done ? "OK " : "FAILED ") + u.stravaMsg,
          u.strava == Storage::State::Done ? kOk : kFail);
   }
-  fit.close();
 }
 
 bool runUpload() {
@@ -265,5 +289,6 @@ bool upload(const String& base) {
   s_base = base;
   return start(Kind::Upload);
 }
+
 
 }  // namespace Jobs

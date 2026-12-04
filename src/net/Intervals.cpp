@@ -54,12 +54,12 @@ Https::Result fetchZones(const Profile& p, Plan::Zones& out) {
   return r;
 }
 
-Https::Result upload(const Profile& p, File& fit, const String& fileName, const String& name, uint32_t eventId,
+Https::Result upload(const Profile& p, const String& fitPath, const String& fileName, const String& name, uint32_t eventId,
                      String& activityId) {
   String url = String(kBase) + p.icuAthlete + "/activities?name=" + Https::urlEncode(name) +
                "&external_id=" + Https::urlEncode(fileName) + "&device_name=" + Https::urlEncode("Domyos Companion");
   if (eventId) url += "&paired_event_id=" + String(eventId);
-  Https::Result r = Https::postMultipart(url, auth(p), nullptr, 0, "file", fileName, fit);
+  Https::Result r = Https::postMultipart(url, auth(p), nullptr, 0, "file", fileName, fitPath);
   if (r.ok()) {
     JsonDocument doc;
     if (!deserializeJson(doc, r.body)) activityId = (const char*)(doc["id"] | "");

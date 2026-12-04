@@ -30,7 +30,7 @@ Result postForm(const String& url, const String& body);
 
 // multipart/form-data POST with text fields and one file, streamed from flash.
 Result postMultipart(const String& url, const String& authHeader, const Field* fields, size_t fieldCount,
-                     const char* fileField, const String& fileName, File& file);
+                     const char* fileField, const String& fileName, const String& filePath);
 
 String urlEncode(const String& s);
 String basicAuth(const String& user, const String& password);

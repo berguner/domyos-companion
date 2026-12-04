@@ -100,7 +100,7 @@ Https::Result exchangeCode(int index, const String& code) {
   return r;
 }
 
-Https::Result upload(int index, File& fit, const String& fileName, const String& name, String& activityId) {
+Https::Result upload(int index, const String& fitPath, const String& fileName, const String& name, String& activityId) {
   String access;
   Https::Result r = ensureToken(index, access);
   if (!r.ok()) return r;
@@ -111,7 +111,7 @@ Https::Result upload(int index, File& fit, const String& fileName, const String&
       {"name", name},
       {"external_id", fileName},
   };
-  r = Https::postMultipart(kUploadUrl, bearer, fields, 3, "file", fileName, fit);
+  r = Https::postMultipart(kUploadUrl, bearer, fields, 3, "file", fileName, fitPath);
   if (!r.ok()) return r;
 
   JsonDocument doc;

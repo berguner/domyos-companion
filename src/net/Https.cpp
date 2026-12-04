@@ -1,6 +1,7 @@
 #include "Https.h"
 
 #include <HTTPClient.h>
+#include <LittleFS.h>
 #include <WiFiClientSecure.h>
 #include <base64.h>
 
@@ -26,6 +27,7 @@ class MultipartStream : public Stream {
       : m_prefix(prefix), m_file(file), m_suffix(suffix), m_fileSize(file.size()) {}
 
   size_t size() const { return m_prefix.length() + m_fileSize + m_suffix.length(); }
+  size_t sent() const { return m_pos; }  // bytes handed to HTTPClient so far
   int available() override { return (int)(size() - m_pos); }
   int read() override {
     uint8_t c;
@@ -166,9 +168,18 @@ Result postForm(const String& url, const String& body) {
 }
 
 Result postMultipart(const String& url, const String& auth, const Field* fields, size_t count,
-                     const char* fileField, const String& fileName, File& file) {
+                     const char* fileField, const String& fileName, const String& filePath) {
   TlsGuard guard;
   Result r;
+  // Opened here, right before the request. A handle the caller opened before
+  // a Strava token refresh came back unusable (seek failed with EBADF), so
+  // only the form header went out and the upload timed out.
+  File file = LittleFS.open(filePath, FILE_READ);
+  if (!file) {
+    r.status = -100;
+    r.error = "cannot open " + filePath;
+    return r;
+  }
   const String boundary = "----domyoscompanion" + String((uint32_t)esp_random(), HEX);
   String prefix;
   for (size_t i = 0; i < count; i++) {
@@ -179,8 +190,8 @@ Result postMultipart(const String& url, const String& auth, const Field* fields,
             fileName + "\"\r\nContent-Type: application/octet-stream\r\n\r\n";
   const String suffix = "\r\n--" + boundary + "--\r\n";
 
-  file.seek(0);
   MultipartStream body(prefix, file, suffix);
+  const uint32_t blockAtStart = ESP.getMaxAllocHeap();
 
   WiFiClientSecure client;
   HTTPClient http;
@@ -191,8 +202,17 @@ Result postMultipart(const String& url, const String& auth, const Field* fields,
   }
   if (auth.length()) http.addHeader("Authorization", auth);
   http.addHeader("Content-Type", "multipart/form-data; boundary=" + boundary);
+  const uint32_t start = millis();
   const int code = http.sendRequest("POST", &body, body.size());
   finish(http, r, code);
+  if (code < 0) {
+    // Where it broke tells a stalled network (late, after a 20 s timeout)
+    // from a dropped or refused connection.
+    char where[96];
+    snprintf(where, sizeof(where), " after %u of %u bytes, %.1f s (largest block at start %u)",
+             (unsigned)body.sent(), (unsigned)body.size(), (millis() - start) / 1000.0f, (unsigned)blockAtStart);
+    r.error += where;
+  }
   http.end();
   return r;
 }
