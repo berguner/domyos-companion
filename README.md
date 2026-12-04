@@ -205,9 +205,10 @@ Workout behaviour that differs from QZ:
 - Runs are recorded on the board's internal flash (1.9 MB), which holds about
   110 KB per hour plus the FIT file. Old runs that have been uploaded are
   deleted to make room.
-- If Wi-Fi or an upload fails, the run stays queued. It is retried on the next
-  boot, or from **Recordings** on the setup page. There you can also download
-  FIT files and delete runs.
+- If the connection drops before an upload is fully sent, it is retried right
+  away, up to three times. If Wi-Fi or an upload still fails, the run stays
+  queued. It is retried on the next boot, or from **Recordings** on the setup
+  page. There you can also download FIT files and delete runs.
 - The **Upload log** at the bottom of *Recordings* keeps one line per upload
   attempt (time, service, result or full error, free memory), so a failure
   can be looked into without a PC attached.

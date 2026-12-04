@@ -223,9 +223,17 @@ the data size.
   written into a page.
 
 **Retries**
-- Network errors, 401, 408 and 429 stay *pending* and are retried on the next
-  boot or from the web page.
+- An upload that cannot have reached the server whole (HTTPClient errors
+  -1..-4: no connection, headers or file not fully sent) is retried at once,
+  up to 3 attempts, 5 s and 10 s apart. Each failed attempt goes to the upload
+  log.
+- Network errors, 401, 408 and 429 then stay *pending* and are retried on the
+  next boot or from the web page.
 - Other 4xx errors are marked *failed*.
+- The FIT file is opened by `Https::postMultipart` itself, right before the
+  request. A handle opened earlier by the caller came back unusable after a
+  Strava token refresh (`seek` failed with EBADF), so only the multipart
+  header was sent and the upload timed out.
 
 **TLS**
 - Roots in `src/net/RootCerts.h`, as an ESP-IDF certificate bundle
