@@ -82,7 +82,8 @@ Landscape 320×240:
   duration, height its speed. The colour is the runner's intervals.icu
   **pace zone** (Z1 grey, Z2 blue, Z3 green, Z4 yellow, Z5a orange, Z5b red,
   Z5c purple). Finished steps are dimmed, and a white cursor shows where you
-  are.
+  are. The bars blink for the last 5 seconds before the speed changes (or
+  the workout ends).
 - **Heart rate** is coloured by the intervals.icu HR zones.
 - **LEFT** shows the time and distance left in the current step. The value
   the step is measured by is white. The other is an estimate and is dimmed.

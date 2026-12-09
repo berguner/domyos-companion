@@ -115,8 +115,17 @@ struct RunCache {
   int mode = -1;
   int tm = -1, hr = -1;
   int chartSecond = -2;
+  bool chartBlank = false;
 };
 RunCache s_run;
+
+// The step ends within 5 s and the next one runs at another speed (or the
+// workout ends there).
+bool paceChangeSoon(const Ui::RunView& v) {
+  if (!v.workout || v.mode != Ui::RunMode::Running || v.step < 0 || v.finished) return false;
+  if (v.remainingS <= 0 || v.remainingS > 5) return false;
+  return v.nextKmh < 0 || fabsf(v.nextKmh - v.targetKmh) >= 0.05f;
+}
 
 enum Field {
   fSpeed, fTarget, fTargetLabel, fHr, fDist, fTime, fIncl, fRow2a, fRow2b, fRow2c, fRow3a, fRow3b, fStep, fTitle, fCount
@@ -534,12 +543,18 @@ void runUpdate(const RunView& v) {
   if (v.finished) step = "done";
   field(fStep, step, 318, 3, TR_DATUM, 2, kLabel, 52);
 
-  // Chart, once a second.
+  // Chart, once a second; it blinks for the last 5 s before the pace changes.
   if (s_wk != nullptr && s_chartReady) {
     const int second = (int)v.timelineS;
-    if (second != s_run.chartSecond) {
+    const bool blank = paceChangeSoon(v) && ((millis() / 400) & 1);
+    if (second != s_run.chartSecond || blank != s_run.chartBlank) {
       s_run.chartSecond = second;
-      Chart::draw(s_chart, 0, 0, kChartW, kChartH, *s_wk, s_zones, v.timelineS);
+      s_run.chartBlank = blank;
+      if (blank) {
+        s_chart.fillSprite(kBg);
+      } else {
+        Chart::draw(s_chart, 0, 0, kChartW, kChartH, *s_wk, s_zones, v.timelineS);
+      }
       s_chart.pushSprite(kChartX, kChartY);
     }
   } else if (s_wk != nullptr && s_run.chartSecond == -2) {
