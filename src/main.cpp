@@ -287,6 +287,14 @@ Ui::RunView runView() {
   v.kcal = (uint16_t)s_kcal;
   // Current pace from the belt speed, so it always matches the km/h shown.
   v.paceSecPerKm = t.speedKmh >= 0.5f ? 3600.0f / t.speedKmh : 0;
+  if (Net::timeValid()) {
+    const time_t now = time(nullptr);
+    struct tm local;
+    localtime_r(&now, &local);
+    char hhmm[8];
+    strftime(hhmm, sizeof(hhmm), "%H:%M", &local);
+    v.clock = hhmm;
+  }
 
   if (s_isWorkout) {
     const Plan::RunnerState& r = s_runner.state();
@@ -750,6 +758,7 @@ void boot() {
   s_line[0] = "Starting...";
   Ui::message("Domyos Companion", s_line, 1, nullptr, 0);
   Settings::begin();
+  Net::applyTimeZone();
   Storage::begin();
   SdCard::begin();
   if (SdCard::status() == SdCard::Status::Ready) {

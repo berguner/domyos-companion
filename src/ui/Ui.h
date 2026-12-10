@@ -113,6 +113,7 @@ struct RunView {
   bool remainingMEstimated = false;
   float nextKmh = -1;
   float timelineS = -1;
+  String clock;  // local time "HH:MM", empty while the clock isn't set
 };
 
 // Draws the static parts. `wk` may be null (free run).

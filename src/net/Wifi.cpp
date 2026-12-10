@@ -90,6 +90,12 @@ String address() {
 
 bool timeValid() { return time(nullptr) > (time_t)kFirstValidUnix; }
 
+void applyTimeZone() {
+  const GlobalSettings g = Settings::global();
+  setenv("TZ", g.tz[0] ? g.tz : kDefaultTz, 1);
+  tzset();
+}
+
 bool syncTime() {
   const GlobalSettings g = Settings::global();
   configTzTime(g.tz[0] ? g.tz : kDefaultTz, "pool.ntp.org", "time.google.com", "time.cloudflare.com");

@@ -17,6 +17,8 @@ String address();  // IP to show on screen
 
 // NTP + time zone. Needed for "today" and the FIT timestamps.
 bool syncTime();
+// The saved time zone, at once (no restart needed).
+void applyTimeZone();
 bool timeValid();
 // Local calendar date, "YYYY-MM-DD".
 String today();

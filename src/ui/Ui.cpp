@@ -128,7 +128,8 @@ bool paceChangeSoon(const Ui::RunView& v) {
 }
 
 enum Field {
-  fSpeed, fTarget, fTargetLabel, fHr, fDist, fTime, fIncl, fRow2a, fRow2b, fRow2c, fRow3a, fRow3b, fStep, fTitle, fCount
+  fSpeed, fTarget, fTargetLabel, fHr, fDist, fTime, fIncl, fRow2a, fRow2b, fRow2c, fRow3a, fRow3b, fStep, fTitle,
+  fClock, fCount
 };
 
 // Draws `text` only if it (or its colour) changed since last time.
@@ -519,7 +520,7 @@ void runBegin(const RunView& v, const Plan::Workout* wk, const Plan::Zones& zone
 }
 
 void runUpdate(const RunView& v) {
-  // Title row: link chips, name, step counter.
+  // Title row: link chips, name, step counter, clock.
   if (s_run.tm != (int)v.treadmill) {
     chip(2, "TM", v.treadmill);
     s_run.tm = v.treadmill;
@@ -536,10 +537,11 @@ void runUpdate(const RunView& v) {
   String status = v.title;
   if (v.mode == RunMode::Paused) status = "PAUSED";
   if (v.mode == RunMode::Countdown) status = "Starting...";
-  field(fTitle, fit(status, 190, 2), 68, 3, TL_DATUM, 2, v.mode == RunMode::Paused ? kAmber : TFT_WHITE, 196);
+  field(fTitle, fit(status, 150, 2), 68, 3, TL_DATUM, 2, v.mode == RunMode::Paused ? kAmber : TFT_WHITE, 156);
   String step = v.workout && v.step >= 0 ? String(v.step + 1) + "/" + String(v.steps) : "";
   if (v.finished) step = "done";
-  field(fStep, step, 318, 3, TR_DATUM, 2, kLabel, 52);
+  field(fStep, step, 270, 3, TR_DATUM, 2, kLabel, 44);
+  field(fClock, v.clock, 318, 3, TR_DATUM, 2, TFT_WHITE, 44);
 
   // Chart, once a second; it blinks for the last 5 s before the pace changes.
   if (s_wk != nullptr && s_chartReady) {

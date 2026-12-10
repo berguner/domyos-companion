@@ -67,7 +67,7 @@ Landscape 320×240:
 
 ```
 ┌───────────────────────────────────────────────┐
-│[TM][HR] 5K W05 2mi Threshold            3/5   │
+│[TM][HR] 5K W05 2mi Threshold     3/5   14:32  │
 │ ▂▂▃▃│████████████▁▁▁  interval bars, zone colours
 │ km/h             │ bpm                        │
 │ goal    11.7     │       168                  │
@@ -84,6 +84,8 @@ Landscape 320×240:
   Z5c purple). Finished steps are dimmed, and a white cursor shows where you
   are. The bars blink for the last 5 seconds before the speed changes (or
   the workout ends).
+- **Top row:** treadmill and HR strap status, the workout name, the step
+  number and the time of day (in the time zone set on the setup page).
 - **Heart rate** is coloured by the intervals.icu HR zones.
 - **LEFT** shows the time and distance left in the current step. The value
   the step is measured by is white. The other is an estimate and is dimmed.
@@ -131,6 +133,11 @@ Landscape 320×240:
         address it tried to open into the box under the button.
      5. New Strava apps may be limited to one athlete. If so, each person
         creates their own app; that's why these fields are per profile.
+   - **Time zone** (under *Time*, for the whole device): pick a city from
+     the list, or enter a POSIX TZ string under *Other*. Central European
+     time is the default. It applies at once and sets the clock on the run
+     screen, which day counts as "today" for intervals.icu, and the local
+     times in the FIT file.
 4. **Heart rate strap.** On the device, pick the profile and tap **HR** at
    the top right. Wear the strap so it advertises, then tap it in the list.
 5. **Treadmill.** Nothing to set up. The first time a run starts, the device

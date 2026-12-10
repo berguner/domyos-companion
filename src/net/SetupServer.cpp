@@ -38,6 +38,61 @@ String formatPaceMs(float secPerKm) {
   return buf;
 }
 
+// Common time zones as POSIX TZ strings (what the C library needs; the
+// device has no zone database). "Other" takes any POSIX TZ string.
+struct Zone {
+  const char* label;
+  const char* tz;
+};
+const Zone kZones[] = {
+    {"UTC-10 Honolulu", "HST10"},
+    {"UTC-9 Anchorage", "AKST9AKDT,M3.2.0,M11.1.0"},
+    {"UTC-8 Los Angeles, Vancouver", "PST8PDT,M3.2.0,M11.1.0"},
+    {"UTC-7 Denver", "MST7MDT,M3.2.0,M11.1.0"},
+    {"UTC-7 Phoenix", "MST7"},
+    {"UTC-6 Chicago", "CST6CDT,M3.2.0,M11.1.0"},
+    {"UTC-6 Mexico City", "CST6"},
+    {"UTC-5 New York, Toronto", "EST5EDT,M3.2.0,M11.1.0"},
+    {"UTC-5 Bogota, Lima", "<-05>5"},
+    {"UTC-4 Halifax", "AST4ADT,M3.2.0,M11.1.0"},
+    {"UTC-3 Sao Paulo, Buenos Aires", "<-03>3"},
+    {"UTC Reykjavik", "GMT0"},
+    {"UTC", "UTC0"},
+    {"UTC+0 London, Dublin", "GMT0BST,M3.5.0/1,M10.5.0"},
+    {"UTC+0 Lisbon", "WET0WEST,M3.5.0/1,M10.5.0"},
+    {"UTC+1 Berlin, Vienna, Paris, Rome, Madrid", "CET-1CEST,M3.5.0,M10.5.0/3"},
+    {"UTC+1 Lagos", "WAT-1"},
+    {"UTC+2 Athens, Helsinki, Kyiv, Bucharest", "EET-2EEST,M3.5.0/3,M10.5.0/4"},
+    {"UTC+2 Cairo", "EET-2EEST,M4.5.5/0,M10.5.4/24"},
+    {"UTC+2 Jerusalem", "IST-2IDT,M3.4.4/26,M10.5.0"},
+    {"UTC+2 Johannesburg", "SAST-2"},
+    {"UTC+3 Istanbul", "<+03>-3"},
+    {"UTC+3 Moscow", "MSK-3"},
+    {"UTC+3 Nairobi", "EAT-3"},
+    {"UTC+3:30 Tehran", "<+0330>-3:30"},
+    {"UTC+4 Dubai", "<+04>-4"},
+    {"UTC+5 Karachi", "PKT-5"},
+    {"UTC+5:30 India", "IST-5:30"},
+    {"UTC+6 Dhaka", "<+06>-6"},
+    {"UTC+7 Bangkok, Jakarta", "<+07>-7"},
+    {"UTC+8 Beijing, Hong Kong, Singapore, Perth", "<+08>-8"},
+    {"UTC+9 Tokyo, Seoul", "<+09>-9"},
+    {"UTC+9:30 Adelaide", "ACST-9:30ACDT,M10.1.0,M4.1.0/3"},
+    {"UTC+10 Brisbane", "AEST-10"},
+    {"UTC+10 Sydney, Melbourne", "AEST-10AEDT,M10.1.0,M4.1.0/3"},
+    {"UTC+12 Auckland", "NZST-12NZDT,M9.5.0,M4.1.0/3"},
+};
+
+// Letters, digits and + - : , . / < > only, as POSIX TZ strings use.
+bool validTz(const String& tz) {
+  if (tz.length() < 3 || tz.length() >= sizeof(GlobalSettings::tz)) return false;
+  for (size_t i = 0; i < tz.length(); i++) {
+    const char c = tz[i];
+    if (!isalnum((unsigned char)c) && !strchr("+-:,./<>", c)) return false;
+  }
+  return true;
+}
+
 String esc(const String& s) {
   String o;
   o.reserve(s.length() + 8);
@@ -129,8 +184,29 @@ void handleIndex() {
   b += "<h2>Wi-Fi</h2><form method=post action='/wifi'>"
        "<label>Network name</label><input type=text name=ssid value=\"" + esc(g.wifiSsid) + "\">"
        "<label>Password (leave empty to keep)</label><input type=password name=pass>"
-       "<label>Time zone (POSIX TZ)</label><input type=text name=tz value=\"" + esc(g.tz) + "\">"
        "<button>Save and restart</button></form>";
+
+  b += "<h2>Time</h2><p>Device time: ";
+  if (Net::timeValid()) {
+    const time_t now = time(nullptr);
+    char buf[40];
+    strftime(buf, sizeof(buf), "%a %d %b %Y, %H:%M (%Z)", localtime(&now));
+    b += String(buf);
+  } else {
+    b += "<span class=bad>not set yet (set over Wi-Fi)</span>";
+  }
+  b += "</p><form method=post action='/time'><label>Time zone</label><select name=zone>";
+  const String current = g.tz[0] ? String(g.tz) : String(kDefaultTz);
+  bool listed = false;
+  for (const Zone& z : kZones) {
+    const bool sel = current == z.tz;
+    listed = listed || sel;
+    b += "<option value=\"" + esc(z.tz) + "\"" + (sel ? " selected" : "") + ">" + esc(z.label) + "</option>";
+  }
+  b += String("<option value=other") + (listed ? "" : " selected") + ">Other (POSIX TZ below)</option></select>"
+       "<label>Other: POSIX TZ string, e.g. <code>CET-1CEST,M3.5.0,M10.5.0/3</code></label>"
+       "<input type=text name=other value=\"" + (listed ? String() : esc(current)) + "\">"
+       "<button>Save</button></form>";
 
   b += "<h2>microSD card</h2><p>" + esc(SdCard::statusText()) + "</p>";
   if (SdCard::status() == SdCard::Status::Ready) {
@@ -166,12 +242,28 @@ void handleWifi() {
   GlobalSettings g = Settings::global();
   strlcpy(g.wifiSsid, s_server.arg("ssid").c_str(), sizeof(g.wifiSsid));
   if (s_server.arg("pass").length()) strlcpy(g.wifiPass, s_server.arg("pass").c_str(), sizeof(g.wifiPass));
-  if (s_server.arg("tz").length()) strlcpy(g.tz, s_server.arg("tz").c_str(), sizeof(g.tz));
   Settings::saveGlobal(g);
   send("Saved", "<p>Restarting and joining <b>" + esc(g.wifiSsid) + "</b>. Then open <a href='http://" +
                     String(kHostname) + ".local/'>http://" + kHostname + ".local/</a>.</p>");
   delay(500);
   ESP.restart();
+}
+
+void handleTime() {
+  String tz = s_server.arg("zone");
+  if (tz == "other") tz = s_server.arg("other");
+  tz.trim();
+  if (!validTz(tz)) {
+    send("Time zone", "<p class=bad>That is not a POSIX TZ string (letters, digits and <code>+-:,./&lt;&gt;</code>, "
+                      "for example <code>CET-1CEST,M3.5.0,M10.5.0/3</code>).</p><p><a href='/'>Back</a></p>");
+    return;
+  }
+  GlobalSettings g = Settings::global();
+  strlcpy(g.tz, tz.c_str(), sizeof(g.tz));
+  Settings::saveGlobal(g);
+  Net::applyTimeZone();
+  s_settingsChanged = true;
+  redirect("/");
 }
 
 void handleForgetTreadmill() {
@@ -615,6 +707,7 @@ void begin() {
   s_server.on("/", HTTP_GET, guarded(handleIndex));
   s_server.on("/profiles", HTTP_POST, guarded(handleProfilesCount));
   s_server.on("/wifi", HTTP_POST, guarded(handleWifi));
+  s_server.on("/time", HTTP_POST, guarded(handleTime));
   s_server.on("/forget-treadmill", HTTP_POST, guarded(handleForgetTreadmill));
   s_server.on("/reboot", HTTP_POST, guarded(handleReboot));
   s_server.on("/profile", HTTP_GET, guarded(handleProfileGet));
