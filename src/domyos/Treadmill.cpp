@@ -8,7 +8,8 @@
 namespace {
 
 NimBLEClient* s_client = nullptr;
-NimBLERemoteCharacteristic* s_write = nullptr;
+// Cleared by onDisconnect on the NimBLE host task; read it once per write.
+NimBLERemoteCharacteristic* volatile s_write = nullptr;
 DisconnectGate s_gate;
 volatile bool s_linkUp = false;
 
@@ -59,10 +60,11 @@ Callbacks s_callbacks;
 
 // One BLE write. Frames longer than 20 bytes are sent by the caller as two.
 bool send(const uint8_t* data, size_t len, bool waitForReply) {
-  if (!s_linkUp || s_write == nullptr) return false;
+  NimBLERemoteCharacteristic* const write = s_write;
+  if (!s_linkUp || write == nullptr) return false;
   s_replyPending = waitForReply;
   Dbg::frame('>', data, len);
-  if (!s_write->writeValue(data, len, true)) {
+  if (!write->writeValue(data, len, true)) {
     s_replyPending = false;
     Dbg::printf("[tread] write failed\n");
     return false;

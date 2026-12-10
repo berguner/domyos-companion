@@ -22,6 +22,7 @@ struct Status {
   String lines[kLines];
   uint16_t colors[kLines] = {0};
   int lineCount = 0;
+  uint32_t revision = 0;  // bumped on every line change, so a rewritten line is redrawn
 };
 
 struct Day {

@@ -505,7 +505,11 @@ void handleRunRetry() {
 
 void handleRunDelete() {
   const String b = s_server.arg("b");
-  if (validBase(b) && b != Storage::currentBase()) Storage::deleteRun(b);
+  // Not the recording still being written, and not while an upload may be
+  // reading the files.
+  if (validBase(b) && !(Storage::recording() && b == Storage::currentBase()) && !Jobs::busy()) {
+    Storage::deleteRun(b);
+  }
   redirect("/runs");
 }
 

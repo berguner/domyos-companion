@@ -4,6 +4,7 @@
 
 #include <functional>
 
+#include "Config.h"
 #include "Intervals.h"
 #include "Strava.h"
 #include "Wifi.h"
@@ -50,6 +51,7 @@ void line(int i, const String& text, uint16_t color = kInfo) {
   s_status.lines[i] = text;
   s_status.colors[i] = color;
   if (i + 1 > s_status.lineCount) s_status.lineCount = i + 1;
+  s_status.revision++;
   Serial.printf("[job] %s\n", text.c_str());
 }
 
@@ -123,6 +125,24 @@ void uploadOne(const String& base, int& row) {
   Log::Header h;
   Storage::readHeader(base, h);
   const String title = u.name.length() ? u.name : base;
+
+  // Recorded before the clock was set, on an earlier power-up: its FIT file
+  // would be dated around 2105. Kept on the device (and downloadable).
+  if (h.startUnix <= kFirstValidUnix) {
+    const String why = "no date: recorded before the clock was set";
+    if (u.icu == Storage::State::Pending) {
+      u.icu = Storage::State::Failed;
+      u.icuMsg = why;
+    }
+    if (u.strava == Storage::State::Pending) {
+      u.strava = Storage::State::Failed;
+      u.stravaMsg = why;
+    }
+    Storage::saveUpload(u);
+    Storage::logUpload(base + " " + why);
+    line(row++, title + ": " + why, kFail);
+    return;
+  }
 
   if (!LittleFS.exists(Storage::fitPath(base)) && !Storage::exportFit(base)) {
     line(row++, title + ": no FIT file", kFail);

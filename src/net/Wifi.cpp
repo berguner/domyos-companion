@@ -88,7 +88,7 @@ String address() {
   return "";
 }
 
-bool timeValid() { return time(nullptr) > 1700000000; }
+bool timeValid() { return time(nullptr) > (time_t)kFirstValidUnix; }
 
 bool syncTime() {
   const GlobalSettings g = Settings::global();

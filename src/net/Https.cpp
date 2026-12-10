@@ -86,8 +86,11 @@ void finish(HTTPClient& http, Https::Result& r, int code) {
     return;
   }
   if (r.body.isEmpty()) {
+    // getString() has read it all already, so the cap saves nothing at the
+    // peak. It is generous: Strava's token response carries the athlete's
+    // whole profile (bio, city, photo URLs) and must parse.
     r.body = http.getString();
-    if (r.body.length() > 1024) r.body = r.body.substring(0, 1024);
+    if (r.body.length() > 8192) r.body = r.body.substring(0, 8192);
   }
   if (!r.ok()) r.error = "HTTP " + String(code) + ": " + r.body.substring(0, 160);
 }

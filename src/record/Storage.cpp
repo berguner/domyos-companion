@@ -106,7 +106,11 @@ bool begin() {
 
 bool startRecording(const Log::Header& header) {
   if (s_rec) s_rec.close();
-  s_base = String(header.startUnix);
+  // Named after the start. Without a clock that is seconds since power-on,
+  // which repeats: never reuse (and truncate) an existing recording's name.
+  uint32_t name = header.startUnix;
+  while (LittleFS.exists(path(String(name), ".rec"))) name++;
+  s_base = String(name);
   s_rec = LittleFS.open(path(s_base, ".rec"), FILE_WRITE);
   if (!s_rec) {
     Serial.println("[fs] cannot create recording");
@@ -136,6 +140,19 @@ void discardRecording() {
   if (s_rec) s_rec.close();
   if (s_base.length()) deleteRun(s_base);
   s_base = "";
+}
+
+bool setStart(const String& base, uint32_t startUnix) {
+  File f = LittleFS.open(path(base, ".rec"), "r+");
+  if (!f) return false;
+  Log::Header h;
+  bool ok = f.read(reinterpret_cast<uint8_t*>(&h), sizeof(h)) == sizeof(h) && memcmp(h.magic, Log::kMagic, 4) == 0;
+  if (ok) {
+    h.startUnix = startUnix;
+    ok = f.seek(0) && f.write(reinterpret_cast<const uint8_t*>(&h), sizeof(h)) == sizeof(h);
+  }
+  f.close();
+  return ok;
 }
 
 bool recording() { return (bool)s_rec; }
@@ -287,7 +304,7 @@ constexpr size_t kUploadLogKeep = 4096;
 void logUpload(const String& line) {
   char stamp[24];
   const time_t now = time(nullptr);
-  if (now > 1700000000) {
+  if (now > (time_t)kFirstValidUnix) {
     strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime(&now));
   } else {
     snprintf(stamp, sizeof(stamp), "uptime %lus", (unsigned long)(millis() / 1000));

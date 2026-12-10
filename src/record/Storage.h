@@ -21,6 +21,8 @@ String currentBase();  // "<start>"
 
 // ---- after the run ---------------------------------------------------------
 bool readHeader(const String& base, Log::Header& out);
+// Rewrites the start time in a closed recording's header.
+bool setStart(const String& base, uint32_t startUnix);
 bool summarize(const String& base, Log::Summary& out);
 // Writes <base>.fit from <base>.rec (a run cut off without kEnd exports fine).
 bool exportFit(const String& base);

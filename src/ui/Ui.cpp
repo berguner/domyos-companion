@@ -34,15 +34,14 @@ int s_hitCount = 0;
 
 uint8_t s_held = 0;
 bool s_ignoreUntilRelease = false;
-uint32_t s_ignoreSince = 0;
 uint32_t s_lastTouchLog = 0;
 
 void clearHits() {
   s_hitCount = 0;
   s_held = 0;
-  // The finger that changed screens must not press whatever is under it next.
+  // The finger that changed screens must not press whatever is under it next,
+  // however long it stays down (II sits where Finish and then Upload appear).
   s_ignoreUntilRelease = true;
-  s_ignoreSince = millis();
 }
 
 void addHit(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t id) {
@@ -124,6 +123,7 @@ RunCache s_run;
 bool paceChangeSoon(const Ui::RunView& v) {
   if (!v.workout || v.mode != Ui::RunMode::Running || v.step < 0 || v.finished) return false;
   if (v.remainingS <= 0 || v.remainingS > 5) return false;
+  if (v.nextKmh == 0) return false;  // no target: the belt keeps its speed
   return v.nextKmh < 0 || fabsf(v.nextKmh - v.targetKmh) >= 0.05f;
 }
 
@@ -168,7 +168,6 @@ void drawRunButtons(const Ui::RunView& v) {
   // START sits where PAUSE appears; a resting finger must not press it.
   s_held = 0;
   s_ignoreUntilRelease = true;
-  s_ignoreSince = millis();
   tft.fillRect(0, kRow3Y - 2, kScreenW, kScreenH - kRow3Y + 2, kBg);
   s_run.text[fRow3a] = s_run.text[fRow3b] = "\x01";  // redraw row 3 when it comes back
   switch (v.mode) {
@@ -257,8 +256,7 @@ uint8_t pollTouch() {
     s_ignoreUntilRelease = false;
     return kNone;
   }
-  if (s_ignoreUntilRelease && now - s_ignoreSince < 1000) return kNone;
-  s_ignoreUntilRelease = false;
+  if (s_ignoreUntilRelease) return kNone;
 
   struct {
     int16_t x, y, z;

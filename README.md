@@ -213,7 +213,13 @@ Workout behaviour that differs from QZ:
 - The **Upload log** at the bottom of *Recordings* keeps one line per upload
   attempt (time, service, result or full error, free memory), so a failure
   can be looked into without a PC attached.
+- Runs go only to the services that are set up for the runner: without a
+  Strava connection, Strava is simply skipped.
 - If power is lost mid-run, the next boot offers to save what was recorded.
+- The clock is set over Wi-Fi. A run recorded before the board has had Wi-Fi
+  since power-on gets its date when Wi-Fi connects as the run is saved.
+  If it can't, the run stays on the device (downloadable under
+  *Recordings*) and isn't uploaded.
 - **microSD card (optional):** every saved run's `.fit` and `.rec` are also
   copied to `/runs` on the card, so they are kept and can be read on a PC.
 - **Treadmill debug log:** turn it on under *microSD card* on the setup page.

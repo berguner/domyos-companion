@@ -36,7 +36,8 @@
 namespace {
 
 enum class State {
-  Boot, Recover, Profiles, Fetching, Today, Library, Preview, HrPicker, Settings, Run, Summary, ConfirmDiscard, Uploading
+  Boot, Recover, Profiles, Fetching, Today, Library, Preview, HrPicker, Settings, Run, Summary, ConfirmDiscard,
+  Uploading, WaitJob
 };
 
 State s_state = State::Boot;
@@ -48,6 +49,16 @@ Plan::Workout s_workout;  // copy of the chosen one; Jobs::day() may be refetche
 bool s_isWorkout = false;
 int s_selected = 0;
 String s_recoverBase;
+// What Today shows. The workouts themselves are in Jobs::day(), which only the
+// fetch writes; it is read only when a fetch has finished (count > 0).
+size_t s_dayCount = 0;
+String s_dayNote;
+
+// A run or the HR picker needs the radio and the heap a background job holds;
+// they wait for it on the WaitJob screen.
+enum class After : uint8_t { Run, FreeRun, PairHr };
+After s_after = After::FreeRun;
+const Plan::Workout* s_afterWorkout = nullptr;
 
 // ---- workout library (built-in test + .zwo files on the SD card) -----------------
 String s_libPath;  // folder under kSdWorkoutsDir, "" = top
@@ -86,7 +97,9 @@ size_t s_hrRowsShown = SIZE_MAX;
 Registry::Entry s_hrRows[5];
 size_t s_hrRowCount = 0;
 bool s_backgroundUpload = false;
-int s_uploadLinesShown = 0;
+uint32_t s_uploadRevShown = 0;
+String s_uploadBase;          // the run the Uploading screen is for
+bool s_uploadStarted = false;  // its job has been started (else waiting for another)
 
 String s_line[6];
 
@@ -133,25 +146,24 @@ void ensureWifi() {
 
 void showToday() {
   s_state = State::Today;
-  const Jobs::Day& d = Jobs::day();
-  if (s_selected >= (int)d.count) s_selected = 0;
-  String note = d.error;
-  Ui::today(dayHeader(), d.workouts, d.count, d.count ? s_selected : -1, note, s_profile.zones, hrLabel());
+  if (s_selected >= (int)s_dayCount) s_selected = 0;
+  Ui::today(dayHeader(), Jobs::day().workouts, s_dayCount, s_dayCount ? s_selected : -1, s_dayNote,
+            s_profile.zones, hrLabel());
 }
 
 void selectProfile(int i) {
   s_profileIndex = i;
   s_profile = Settings::profile(i);
   s_selected = 0;
-  Jobs::day().count = 0;
-  Jobs::day().error = "";
+  s_dayCount = 0;
+  s_dayNote = "";
   if (!s_profile.hasIcu()) {
-    Jobs::day().error = "intervals.icu is not set up (see the setup page)";
+    s_dayNote = "intervals.icu is not set up (see the setup page)";
     showToday();
     return;
   }
   if (!Net::online() || !Net::timeValid()) {
-    Jobs::day().error = "Offline: no plan";
+    s_dayNote = "Offline: no plan";
     showToday();
     return;
   }
@@ -346,6 +358,10 @@ void enterRun(const Plan::Workout* workout) {
   s_recording = false;
   s_movingS = 0;
   s_kcal = 0;
+  // A new run starts at its own speed (free run: the profile's start speed),
+  // never at the last run's.
+  s_cmdKmh = 0;
+  s_inclSeen = -1;
   s_runner.reset();
   s_sync.reset();
   if (s_isWorkout) s_runner.begin(&s_workout);
@@ -479,7 +495,9 @@ void secondTick() {
     // A step's incline is set when it starts; after that the screen and
     // console buttons may change it.
     const float incline = (r.stepChanged && r.targetIncline >= 0) ? r.targetIncline : s_cmdIncline;
-    const float kmh = r.targetKmh > 0 ? r.targetKmh : s_cmdKmh;
+    // Clamped as command() will, or a target past the limits is re-sent every
+    // second and console changes never stick.
+    const float kmh = r.targetKmh > 0 ? clampSpeed(r.targetKmh) : s_cmdKmh;
     if (fabsf(kmh - s_cmdKmh) >= 0.05f || fabsf(incline - s_cmdIncline) >= 0.05f) command(kmh, incline);
   }
   logEntry(Log::kSample);
@@ -631,40 +649,71 @@ void runLoop(uint8_t touchId) {
 
 // ---- after the run ----------------------------------------------------------------
 
+// A run recorded before the clock was set has seconds since power-on as its
+// start, which would date the FIT file around 2105. Once Wi-Fi has set the
+// clock, a run from this power-up gets its real start back.
+void fixUndatedStart(const String& base) {
+  Log::Header h;
+  if (!Storage::readHeader(base, h) || h.startUnix > kFirstValidUnix || !Net::timeValid()) return;
+  if (!s_recording || base != Storage::currentBase()) return;  // an earlier power-up: unknown
+  const uint32_t start = (uint32_t)time(nullptr) - elapsedSince(s_wallStartMs) / 1000;
+  if (Storage::setStart(base, start)) Dbg::printf("[run] undated run %s now starts at %u\n", base.c_str(), start);
+}
+
+// Starts the run's upload once no other job is running.
+void startUploadJob() {
+  if (s_uploadStarted || s_uploadBase.isEmpty() || Jobs::busy()) return;
+  if (s_backgroundUpload) {
+    Jobs::acknowledge();  // its result is in the recordings list
+    s_backgroundUpload = false;
+  }
+  s_uploadStarted = Jobs::upload(s_uploadBase);
+  s_uploadRevShown = 0;
+}
+
 void showUploading() {
   s_state = State::Uploading;
-  s_uploadLinesShown = -1;
+  s_uploadStarted = false;
   s_line[0] = "Connecting...";
   Ui::message("Uploading", s_line, 1, nullptr, 0);
+  startUploadJob();
+  if (!s_uploadStarted) Ui::messageLine(0, "Waiting for an upload already running...", Ui::kAmber);
 }
 
 void saveAndUpload(const String& base, uint8_t profile) {
-  const Profile p = Settings::profile(profile);
-  Storage::createUpload(base, profile, p.uploadStrava, p.uploadIcu);
-  Storage::exportFit(base);
   BleManager::releaseAll();
   SdCard::closeLog();
-  SdCard::archive(base);
   delay(300);
   ensureWifi();
+  fixUndatedStart(base);
+  // Only services that are set up: the others would fail every time.
+  const Profile p = Settings::profile(profile);
+  Storage::createUpload(base, profile, p.uploadStrava && p.stravaConnected(), p.uploadIcu && p.hasIcu());
+  Storage::exportFit(base);
+  SdCard::archive(base);
+  s_uploadBase = base;
   showUploading();
-  if (!Jobs::upload(base)) {
-    s_line[0] = "Busy; it will upload later";
-  }
 }
 
 void uploadLoop(uint8_t touchId) {
+  startUploadJob();
   const Jobs::Status st = Jobs::status();
-  if (st.lineCount != s_uploadLinesShown && !st.done) {
+  if (s_uploadStarted && st.revision != s_uploadRevShown && !st.done) {
     for (int i = 0; i < st.lineCount; i++) Ui::messageLine(i, st.lines[i], st.colors[i]);
-    s_uploadLinesShown = st.lineCount;
+    s_uploadRevShown = st.revision;
   }
-  if (st.done && st.kind == Jobs::Kind::Upload) {
+  if (s_uploadStarted && st.done && st.kind == Jobs::Kind::Upload) {
     Jobs::acknowledge();
+    s_uploadStarted = false;  // shown; a later job's result is not this one's
+    s_uploadBase = "";
     const Ui::Button b[] = {{"Done", Ui::kDone, Ui::kGreen}};
     // Keep the lines, add the button.
     Ui::message(st.ok ? "Uploaded" : "Upload incomplete", st.lines, st.lineCount, b, 1, st.colors);
-    if (!st.ok) Ui::messageLine(st.lineCount, "Saved on the device; it retries on the next start.", Ui::kAmber);
+    if (!st.ok) {
+      Ui::messageLine(st.lineCount, "Saved on the device; it retries on the next start.", Ui::kAmber);
+    } else if (st.lineCount == 0) {
+      Ui::messageLine(0, "Saved on the device (no upload is set up).", 0xFFFF);
+    }
   }
   if (touchId == Ui::kDone) {
     s_recording = false;
@@ -774,6 +823,36 @@ void refreshHrPicker(bool force) {
   Ui::hrPicker(s_hrRows, n, s_profile.hrm.set ? String(s_profile.hrmName) : String("none"));
 }
 
+void doAfterJob() {
+  switch (s_after) {
+    case After::Run:
+      enterRun(s_afterWorkout);
+      break;
+    case After::FreeRun:
+      enterRun(nullptr);
+      break;
+    case After::PairHr:
+      s_state = State::HrPicker;
+      BleManager::setPickerScan(true);
+      refreshHrPicker(true);
+      break;
+  }
+}
+
+// Runs `what` now, or once the background job (an upload) has finished.
+void whenJobIdle(After what, const Plan::Workout* workout) {
+  s_after = what;
+  s_afterWorkout = workout;
+  if (!Jobs::busy()) {
+    doAfterJob();
+    return;
+  }
+  s_state = State::WaitJob;
+  s_line[0] = "Finishing a background upload or download...";
+  const Ui::Button b[] = {{"Back", Ui::kBack, Ui::kGrey}};
+  Ui::message("One moment", s_line, 1, b, 1);
+}
+
 }  // namespace
 
 // HTTPS only just fits in the heap; a failed allocation is worth a log line.
@@ -807,7 +886,15 @@ void loop() {
     Serial.printf("[boot] treadmill saved: %s\n", foundName);
   }
 
-  if (SetupServer::takeUploadRequest() && !Jobs::busy()) {
+  // Saved on the setup page: keep the chosen profile's copy current (race
+  // paces, Strava tokens, zones), so nothing saves an old copy over it.
+  if (s_state != State::Run && SetupServer::takeSettingsChanged()) {
+    s_profile = Settings::profile(s_profileIndex);
+    if (s_state == State::Profiles) showProfiles();
+  }
+
+  // Not during a run (Wi-Fi is off) or while a run's own upload is shown.
+  if (s_state != State::Run && s_state != State::Uploading && SetupServer::takeUploadRequest() && !Jobs::busy()) {
     s_backgroundUpload = Jobs::upload("");
   }
   if (s_backgroundUpload && s_state != State::Uploading) {
@@ -835,7 +922,6 @@ void loop() {
       break;
 
     case State::Profiles:
-      if (SetupServer::takeSettingsChanged()) showProfiles();
       if (touchId >= Ui::kProfile0 && touchId < Ui::kProfile0 + kMaxProfiles) {
         selectProfile(touchId - Ui::kProfile0);
       } else if (touchId == Ui::kSettings) {
@@ -858,15 +944,19 @@ void loop() {
         if (st.done && st.kind == Jobs::Kind::FetchDay) {
           Jobs::acknowledge();
           s_fetchStarted = false;
+          s_dayCount = Jobs::day().count;
+          s_dayNote = Jobs::day().error;
           s_profile = Settings::profile(s_profileIndex);  // zones may have been updated
           showToday();
           break;
         }
       }
       if (touchId == Ui::kCancel) {
-        s_fetchStarted = false;  // a late result is simply ignored
-        Jobs::day().count = 0;
-        Jobs::day().error = "Skipped";
+        // The fetch carries on into Jobs::day(); its late result is never
+        // shown (s_dayCount stays 0) and the next fetch waits for it.
+        s_fetchStarted = false;
+        s_dayCount = 0;
+        s_dayNote = "Skipped";
         showToday();
       }
       break;
@@ -909,7 +999,7 @@ void loop() {
     case State::Preview:
       if (touchId == Ui::kStartWorkout) {
         closeLibrary();
-        enterRun(&s_workout);
+        whenJobIdle(After::Run, &s_workout);
       } else if (touchId == Ui::kBack) {
         showLibrary();
       }
@@ -919,16 +1009,14 @@ void loop() {
       if (touchId >= Ui::kWorkout0 && touchId < Ui::kWorkout0 + Jobs::kMaxWorkouts) {
         s_selected = touchId - Ui::kWorkout0;
         showToday();
-      } else if (touchId == Ui::kStartWorkout && Jobs::day().count > 0) {
-        enterRun(&Jobs::day().workouts[s_selected]);
+      } else if (touchId == Ui::kStartWorkout && s_dayCount > 0) {
+        whenJobIdle(After::Run, &Jobs::day().workouts[s_selected]);
       } else if (touchId == Ui::kFreeRun) {
-        enterRun(nullptr);
+        whenJobIdle(After::FreeRun, nullptr);
       } else if (touchId == Ui::kLibrary) {
         openLibrary("");
       } else if (touchId == Ui::kPairHr) {
-        s_state = State::HrPicker;
-        BleManager::setPickerScan(true);
-        refreshHrPicker(true);
+        whenJobIdle(After::PairHr, nullptr);
       } else if (touchId == Ui::kBack) {
         ensureWifi();
         showProfiles();
@@ -941,16 +1029,22 @@ void loop() {
         refreshHrPicker(false);
       }
       if (touchId >= Ui::kHrRow0 && touchId < Ui::kHrRow0 + 5 && (size_t)(touchId - Ui::kHrRow0) < s_hrRowCount) {
+        // Only the strap changes, on what is saved now (the setup page may
+        // have changed the rest since the profile was picked).
         const Registry::Entry& e = s_hrRows[touchId - Ui::kHrRow0];
-        memcpy(s_profile.hrm.val, e.addr, 6);
-        s_profile.hrm.type = e.addrType;
-        s_profile.hrm.set = true;
-        strlcpy(s_profile.hrmName, e.name, sizeof(s_profile.hrmName));
-        Settings::saveProfile(s_profileIndex, s_profile);
+        Profile p = Settings::profile(s_profileIndex);
+        memcpy(p.hrm.val, e.addr, 6);
+        p.hrm.type = e.addrType;
+        p.hrm.set = true;
+        strlcpy(p.hrmName, e.name, sizeof(p.hrmName));
+        Settings::saveProfile(s_profileIndex, p);
+        s_profile = p;
       } else if (touchId == Ui::kHrNone) {
-        s_profile.hrm = BleAddr();
-        s_profile.hrmName[0] = 0;
-        Settings::saveProfile(s_profileIndex, s_profile);
+        Profile p = Settings::profile(s_profileIndex);
+        p.hrm = BleAddr();
+        p.hrmName[0] = 0;
+        Settings::saveProfile(s_profileIndex, p);
+        s_profile = p;
       }
       if (touchId == Ui::kBack || touchId == Ui::kHrNone ||
           (touchId >= Ui::kHrRow0 && touchId < Ui::kHrRow0 + 5)) {
@@ -1006,6 +1100,18 @@ void loop() {
 
     case State::Uploading:
       uploadLoop(touchId);
+      break;
+
+    case State::WaitJob:
+      if (touchId == Ui::kBack) {
+        showToday();
+      } else if (!Jobs::busy()) {
+        if (s_backgroundUpload) {
+          Jobs::acknowledge();  // its result is in the recordings list
+          s_backgroundUpload = false;
+        }
+        doAfterJob();
+      }
       break;
   }
 

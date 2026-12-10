@@ -41,6 +41,10 @@ constexpr uint32_t kSdHz = 4000000;
 constexpr size_t kKeepDebugLogs = 20;  // newest treadmill logs kept on the card
 constexpr const char* kSdWorkoutsDir = "/workouts";  // .zwo files, in folders if you like
 
+// Before this (Nov 2023) the clock has not been set: time() is seconds since
+// power-on.
+constexpr uint32_t kFirstValidUnix = 1700000000;
+
 // ---------------------------------------------------------------------------
 // Treadmill
 // ---------------------------------------------------------------------------

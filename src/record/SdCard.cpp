@@ -300,7 +300,14 @@ size_t listLogs(String* names, size_t max) {
     f.close();
   }
   dir.close();
-  std::sort(all.begin(), all.end(), [](const String& a, const String& b) { return a > b; });
+  // Newest first: dated logs (YYYYMMDD-HHMMSS) by name, then the undated
+  // boot-<millis> ones, which can't be placed in time and are pruned first.
+  std::sort(all.begin(), all.end(), [](const String& a, const String& b) {
+    const bool bootA = a.startsWith("boot-"), bootB = b.startsWith("boot-");
+    if (bootA != bootB) return bootB;
+    if (bootA) return a.substring(5).toInt() > b.substring(5).toInt();
+    return a > b;
+  });
   size_t n = 0;
   for (; n < all.size() && n < max; n++) names[n] = all[n];
   return n;
