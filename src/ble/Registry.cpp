@@ -49,6 +49,7 @@ void note(const NimBLEAdvertisedDevice* device) {
   c.rssi = device->getRSSI();
   c.lastSeenMs = millis();
   c.role = role;
+  c.connectable = device->isConnectable();
   snprintf(c.name, sizeof(c.name), "%s", name.empty() ? device->getAddress().toString().c_str() : name.c_str());
 
   portENTER_CRITICAL(&s_lock);
@@ -57,6 +58,7 @@ void note(const NimBLEAdvertisedDevice* device) {
       s_entries[i].rssi = c.rssi;
       s_entries[i].lastSeenMs = c.lastSeenMs;
       s_entries[i].role = role;
+      s_entries[i].connectable = c.connectable;
       if (!name.empty()) memcpy(s_entries[i].name, c.name, sizeof(c.name));
       portEXIT_CRITICAL(&s_lock);
       return;

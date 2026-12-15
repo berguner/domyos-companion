@@ -101,6 +101,25 @@ are joined back together.
 **Distance and climb** are integrated from the reported speed and incline,
 the same way QZ does it.
 
+**Link loss:** the belt keeps running when the BLE link drops. The run
+pauses (`[run] treadmill link lost`). Telemetry speed reads 0 from the drop
+until the new link's first status frame; if that shows the belt moving, the
+run resumes without a tap and without the start sequence. If the belt speed
+differs from the commanded one, it is kept as a console change. If the belt
+stopped, the run stays paused.
+
+**Scanning** (`ble/BleManager.cpp`):
+- The scan only runs while the treadmill or the strap is missing, or the
+  strap picker is open, and is paused around each connect.
+- The controller reports each device once per scan. Scans therefore run in
+  5 s slices, so a device that went quiet and came back (the treadmill after
+  a dropped link, a watch whose broadcast was switched on) is heard again
+  within `Registry::kRecentMs` (15 s), which a connect needs.
+- Only connectable advertisers are tried. A connect blocks the BLE task, and
+  with it the treadmill polling, for up to the 8 s timeout. A Garmin watch
+  advertises the heart rate service non-connectably while its broadcast is
+  off or another app holds it; the picker shows it as "busy or off".
+
 ## Workouts
 
 `GET /api/v1/athlete/{id}/events?oldest=D&newest=D&category=WORKOUT&resolve=true`
@@ -270,11 +289,26 @@ the data size.
 | Partition | Size | Use |
 |---|---|---|
 | nvs | 20 KB | settings |
-| app0 (factory) | 2 MB | firmware (about 1.54 MB) |
+| app0 (factory) | 1.94 MB | firmware (about 1.57 MB) |
+| coredump | 64 KB | the last crash (see Crashes) |
 | spiffs | 1.94 MB | LittleFS recordings |
 
-Changing the table moves LittleFS, which is then formatted on the next boot
-(`LittleFS.begin(true)`); NVS stays where it is, so settings survive.
+Changing the `spiffs` line moves LittleFS, which is then formatted on the
+next boot (`LittleFS.begin(true)`); NVS stays where it is, so settings
+survive. The core dump area was taken from the end of `app0`, so adding it
+left LittleFS where it was.
+
+**Space** (`record/Storage.cpp`, `Config.h`):
+- `Storage::prune()` runs at boot (before anything is written) and after
+  uploads. It deletes the oldest fully-uploaded runs until `kMinFreeBytes`
+  (512 KB) is free, room for a 3-hour run (recording + FIT about 2.5 KB a
+  minute).
+- Nothing writes below `kFsFloorBytes` (32 KB free). This LittleFS crashes
+  with a divide by zero in `lfs_alloc` when a write finds the partition
+  completely full, instead of returning an error. Once that happened, every
+  boot crashed again while logging the restart to `/upload.log`.
+- The recording checks free space once a minute (measuring walks the whole
+  filesystem) and stops, keeping what it has, below the floor.
 
 ## microSD card
 
@@ -321,9 +355,43 @@ Changing the table moves LittleFS, which is then formatted on the next boot
 | `[job]` | upload progress and errors (results also go to `/upload.log` on LittleFS, about 8 KB kept, shown on the Recordings page) |
 | `[ble]` | BLE stack on/off, with free heap |
 | `[heap]` | free heap at boot, failed allocations |
+| `[mem]` | during a run, once a minute: free heap, largest block, lowest free heap since boot, and the least stack the loop and BLE tasks have had left (bytes) |
+| `[boot] reset reason` | why the last restart happened (ESP-IDF `esp_reset_reason_t`) |
 | `[sd]` | card mount, archive copies, debug log open/close, card errors |
 | `[wifi]` `[time]` `[fs]` | network, clock, flash |
 | `[touch] raw x,y` | touch calibration (adjust `kTouch*` in `Config.h`) |
+
+## Crashes
+
+After a crash (panic), a watchdog reset or a brownout, the next boot writes a
+line to `/upload.log` (shown on the Recordings page), for example
+`restarted after a crash (panic), core dump saved (21924 bytes), firmware
+173f101`. A panic also saves a core dump to the `coredump` partition, where it
+stays until the next crash overwrites it.
+
+**Reading it** (with the board on USB, from the project folder):
+
+```sh
+esptool.py --chip esp32 --port /dev/ttyUSB0 read_flash 0x200000 0x10000 core.bin
+pip install esp-coredump   # needs xtensa-esp32-elf-gdb on PATH
+esp-coredump info_corefile --core core.bin --core-format raw <firmware.elf>
+```
+
+The ELF must be the one that was running. The panic message on serial shows
+the first 16 hex digits of its SHA-256 (`ELF file SHA256: ...`). Keep a copy
+of `.pio/build/cyd2usb/firmware.elf` for each build you put on the device.
+
+**USB serial commands** (115200 baud, one per line, not during a run):
+
+| Command | Prints |
+|---|---|
+| `logs` | the SD card's debug logs, newest first |
+| `log <name>` | one of them, between `---begin` and `---end` lines |
+| `flashlog` | `/upload.log` |
+| `stack` | the least stack the loop and BLE tasks have had left |
+
+Setting DTR/RTS when opening the port can reset the board. Open it with
+pyserial's defaults, wait a moment, then send.
 
 ## First run checklist
 

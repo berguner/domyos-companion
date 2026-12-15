@@ -17,6 +17,10 @@ struct Entry {
   int8_t rssi = 0;
   uint32_t lastSeenMs = 0;
   Role role = Role::Other;
+  // Its last advertisement accepted connections. A Garmin watch advertises the
+  // heart rate service without it while its broadcast is off or another app
+  // holds it; connecting then only times out.
+  bool connectable = false;
 };
 
 constexpr size_t kMaxEntries = 16;

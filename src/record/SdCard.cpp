@@ -324,6 +324,20 @@ bool validLogName(const String& name) {
 
 String logPath(const String& name) { return String(kDebugDir) + "/" + name; }
 
+bool printLog(const String& name, Print& out) {
+  if (!ready() || s_logOpen || !validLogName(name)) return false;
+  File f = SD.open(logPath(name), FILE_READ);
+  if (!f || f.isDirectory()) return false;
+  uint8_t buf[512];
+  for (;;) {
+    const int n = f.read(buf, sizeof(buf));
+    if (n <= 0) break;
+    out.write(buf, n);
+  }
+  f.close();
+  return true;
+}
+
 bool listDir(const String& path, std::vector<DirEntry>& out, size_t max, const char* ext) {
   out.clear();
   if (!ready()) return false;

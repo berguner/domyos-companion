@@ -52,7 +52,7 @@ and Strava connection.
 |---|---|
 | **Board** | ESP32-2432S028R "Cheap Yellow Display", the **two-USB variant with the ST7789 panel** (micro-USB + USB-C). The single-USB ILI9341 variant needs different TFT_eSPI flags in `platformio.ini`. Pinouts, board variants and where to buy: [ESP32-Cheap-Yellow-Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display). |
 | **Treadmill** | A Decathlon Domyos treadmill that advertises over Bluetooth as `Domyos…` and does **not** offer FTMS. Developed and tested on the **T900C**. Others using the same protocol (QZ's `domyostreadmill` driver) will probably work. Check the speed and incline limits in `include/Config.h` first. |
-| **Heart rate** | Any standard BLE heart rate strap (Polar H9/H10, Garmin HRM-Dual, Wahoo TICKR, …). Optional. |
+| **Heart rate** | Any standard BLE heart rate strap (Polar H9/H10, Garmin HRM-Dual, Wahoo TICKR, …), or a watch that broadcasts heart rate over Bluetooth. Optional. |
 | **microSD card** | Optional, FAT32. Used for the `.zwo` workout library, an archive of every run and a Bluetooth debug log. |
 | **Accounts** | Optional: an [intervals.icu](https://intervals.icu) account (planned workouts, zones, upload) and a Strava account with your own free [API application](https://www.strava.com/settings/api). |
 | **Software** | [PlatformIO](https://platformio.org/) (`pip install platformio`) to build and flash. |
@@ -96,6 +96,9 @@ Landscape 320×240:
 - **Pause:** **II** stops the belt and the timer. The console's Stop key
   works too; the screen follows once the belt has stood still for 3 s. From
   the pause screen you can Resume, Skip a step, or Finish.
+- **Lost connection:** if the treadmill's Bluetooth link drops, the timer
+  pauses. When the link is back and the belt is still running, the run
+  carries on by itself; if the belt stopped, it stays paused.
 - **Free run:** shows the current pace, the average pace and kcal instead of
   the interval bars.
 
@@ -140,12 +143,17 @@ Landscape 320×240:
      times in the FIT file.
 4. **Heart rate strap.** On the device, pick the profile and tap **HR** at
    the top right. Wear the strap so it advertises, then tap it in the list.
+   A watch works too: turn on its heart rate broadcast (on Garmin watches,
+   *Broadcast Heart Rate* in the wrist heart rate settings). A watch serves
+   one app at a time, so close apps that may be holding it (QZ, Zwift,
+   MyWhoosh, …), also in the background. Until it is free the list shows it
+   as **busy or off**.
 5. **Treadmill.** Nothing to set up. The first time a run starts, the device
    finds the `Domyos…` treadmill and remembers it. You can forget it on the
    setup page.
 
-**Updating:** flash again over USB. Settings are kept. A change to
-`partitions.csv` erases the stored recordings. The firmware version
+**Updating:** flash again over USB. Settings are kept. A change to the
+LittleFS (`spiffs`) line of `partitions.csv` erases the stored recordings. The firmware version
 (`git describe`) is shown on the device and at the bottom of the setup page.
 
 ## Workouts
@@ -210,9 +218,12 @@ Workout behaviour that differs from QZ:
 
 ## Recordings and uploads
 
-- Runs are recorded on the board's internal flash (1.9 MB), which holds about
-  110 KB per hour plus the FIT file. Old runs that have been uploaded are
-  deleted to make room.
+- Runs are recorded on the board's internal flash (1.9 MB). An hour takes
+  about 90 KB plus a FIT file of about the same size. At every boot and after
+  every upload, the oldest runs that have been uploaded are deleted until
+  512 KB is free, room for a 3-hour run. Runs that aren't uploaded yet are
+  never deleted; if they ever fill the flash, the recording stops there and
+  what was recorded is saved.
 - If the connection drops before an upload is fully sent, it is retried right
   away, up to three times. If Wi-Fi or an upload still fails, the run stays
   queued. It is retried on the next boot, or from **Recordings** on the setup

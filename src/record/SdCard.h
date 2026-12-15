@@ -51,6 +51,8 @@ bool readFile(const String& path, String& out, size_t maxBytes);
 size_t listLogs(String* names, size_t max);
 bool validLogName(const String& name);
 String logPath(const String& name);
+// Copies a closed debug log to `out` (USB serial). False if it can't be read.
+bool printLog(const String& name, Print& out);
 size_t archivedRuns();
 
 }  // namespace SdCard

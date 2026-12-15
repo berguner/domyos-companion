@@ -65,7 +65,13 @@ constexpr int kMaxProfiles = 4;
 constexpr int kDefaultProfiles = 2;
 constexpr const char* kRunsDir = "/runs";
 constexpr size_t kKeepRuns = 30;              // uploaded recordings kept on flash
-constexpr size_t kMinFreeBytes = 150 * 1024;  // prune old runs below this
+// Prune old runs below this. A run takes about 2.5 KB a minute (recording
+// plus FIT file): this leaves room for a 3-hour run, and it is checked at
+// boot as well as after uploads, so a run always starts with that much free.
+constexpr size_t kMinFreeBytes = 512 * 1024;
+// LittleFS crashes (divide by zero in lfs_alloc) when a write finds the
+// partition completely full, instead of failing. Nothing writes below this.
+constexpr size_t kFsFloorBytes = 32 * 1024;
 
 // ---------------------------------------------------------------------------
 // Network

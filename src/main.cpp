@@ -6,7 +6,9 @@
 // does HTTPS (core 0).
 #include <Arduino.h>
 #include <LittleFS.h>
+#include <esp_core_dump.h>
 #include <esp_heap_caps.h>
+#include <esp_system.h>
 #include <rom/ets_sys.h>
 #include <time.h>
 
@@ -90,6 +92,9 @@ bool s_fetchStarted = false;
 uint32_t s_beltStoppedSinceMs = 0;
 uint32_t s_lastStatusMs = 0;
 bool s_wasTreadmill = false;
+// Paused only because the link dropped: the belt itself keeps going.
+bool s_resumeOnLink = false;
+uint32_t s_lastMemLogMs = 0;  // 0: log at the next pass
 
 // ---- screens --------------------------------------------------------------------
 uint32_t s_lastUiMs = 0;
@@ -363,6 +368,7 @@ void enterRun(const Plan::Workout* workout) {
   if (workout != nullptr && workout != &s_workout) s_workout = *workout;
   s_state = State::Run;
   s_mode = Ui::RunMode::Connecting;
+  s_resumeOnLink = false;
   s_recording = false;
   s_movingS = 0;
   s_kcal = 0;
@@ -372,6 +378,7 @@ void enterRun(const Plan::Workout* workout) {
   s_inclSeen = -1;
   s_runner.reset();
   s_sync.reset();
+  s_lastMemLogMs = 0;
   if (s_isWorkout) s_runner.begin(&s_workout);
   // Radio and heap to BLE for the run; Wi-Fi comes back for the upload.
   Net::off();
@@ -388,6 +395,7 @@ void leaveRun() {
 }
 
 void startCountdown() {
+  s_resumeOnLink = false;
   s_mode = Ui::RunMode::Countdown;
   s_countdownStartMs = millis();
 }
@@ -440,7 +448,28 @@ void pause(bool sendStop) {
   if (sendStop) Treadmill::requestStop();
   logEntry(Log::kTimerStop);
   s_mode = Ui::RunMode::Paused;
+  s_resumeOnLink = false;
   Dbg::printf("[run] paused\n");
+}
+
+// The link is back and the belt never stopped: carry on without a tap. The
+// runner stood still while paused, so the belt is at the speed last asked
+// for, unless the console changed it meanwhile; then that is kept, as a
+// console change while connected would be. No start sequence: it is moving.
+void resumeAfterLinkLoss(const Telemetry& t) {
+  s_resumeOnLink = false;
+  logEntry(Log::kTimerStart);
+  if (fabsf(t.speedKmh - s_cmdKmh) >= Plan::SpeedSync::kTolerance) {
+    Dbg::printf("[run] belt at %.1f after the link came back, keeping it\n", t.speedKmh);
+    s_cmdKmh = clampSpeed(t.speedKmh);
+    if (s_isWorkout) s_runner.setOverride(s_cmdKmh);
+  }
+  s_sync.commanded(s_cmdKmh, t.speedKmh, millis());
+  s_startCmdMs = millis();
+  s_beltStoppedSinceMs = 0;
+  s_lastSecondMs = millis();
+  s_mode = Ui::RunMode::Running;
+  Dbg::printf("[run] treadmill back with the belt moving: resumed\n");
 }
 
 void showSummary() {
@@ -531,8 +560,13 @@ void runLoop(uint8_t touchId) {
   if (!t.treadmillConnected && s_wasTreadmill && s_mode == Ui::RunMode::Running) {
     Dbg::printf("[run] treadmill link lost\n");
     pause(false);
+    s_resumeOnLink = true;
   }
   s_wasTreadmill = t.treadmillConnected;
+  // Speed reads 0 from the drop until the new link's first status frame.
+  if (s_resumeOnLink && s_mode == Ui::RunMode::Paused && t.treadmillConnected && t.speedKmh > 0) {
+    resumeAfterLinkLoss(t);
+  }
   if (s_mode == Ui::RunMode::Connecting && t.treadmillConnected) s_mode = Ui::RunMode::Ready;
   if (s_mode == Ui::RunMode::Ready && !t.treadmillConnected) s_mode = Ui::RunMode::Connecting;
 
@@ -647,6 +681,13 @@ void runLoop(uint8_t touchId) {
   }
 
   if (s_state == State::Run) {
+    // Heap and stack headroom, once a minute, into the debug log.
+    if (s_lastMemLogMs == 0 || elapsedSince(s_lastMemLogMs) >= 60000) {
+      s_lastMemLogMs = now | 1;
+      Dbg::printf("[mem] heap free %u, largest %u, lowest %u; stack left: loop %u, ble %u\n",
+                  (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), (unsigned)ESP.getMinFreeHeap(),
+                  (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)BleManager::stackLeft());
+    }
     updateDisplayFrame();
     if (elapsedSince(s_lastUiMs) >= 200) {
       s_lastUiMs = now;
@@ -754,6 +795,67 @@ void checkRecovery() {
   Ui::message("Unfinished run", s_line, 4, b, 2);
 }
 
+// Why the last restart happened; a crash or watchdog also goes in the flash log.
+__attribute__((noinline)) void noteResetReason() {
+  const esp_reset_reason_t r = esp_reset_reason();
+  const char* why = nullptr;
+  switch (r) {
+    case ESP_RST_PANIC: why = "crash (panic)"; break;
+    case ESP_RST_INT_WDT: why = "interrupt watchdog"; break;
+    case ESP_RST_TASK_WDT: why = "task watchdog"; break;
+    case ESP_RST_WDT: why = "watchdog"; break;
+    case ESP_RST_BROWNOUT: why = "brownout (supply voltage dropped)"; break;
+    default: break;
+  }
+  Serial.printf("[boot] reset reason %d%s%s\n", (int)r, why ? ": " : "", why ? why : "");
+  if (why == nullptr) return;
+  size_t addr = 0, size = 0;
+  const bool dump = esp_core_dump_image_get(&addr, &size) == ESP_OK;
+  Storage::logUpload(String("restarted after a ") + why +
+                     (dump ? ", core dump saved (" + String((unsigned)size) + " bytes)" : String("")) + ", firmware " +
+                     firmwareVersion());
+}
+
+// USB serial commands, for reading logs on a PC without the setup page:
+//   logs        the debug logs on the SD card, newest first
+//   log <name>  one of them
+//   flashlog    the upload and restart log on flash
+//   stack       the least stack the loop and BLE tasks have had left
+// Not inlined: loop()'s frame is under every recording write during a run.
+__attribute__((noinline)) void serialCommands() {
+  static String line;
+  while (Serial.available()) {
+    const char c = (char)Serial.read();
+    if (c == '\r') continue;
+    if (c != '\n') {
+      if (line.length() < 64) line += c;
+      continue;
+    }
+    line.trim();
+    if (line == "logs") {
+      String names[24];
+      const size_t n = SdCard::listLogs(names, 24);
+      Serial.printf("---begin logs (%u)\n", (unsigned)n);
+      for (size_t i = 0; i < n; i++) Serial.println(names[i]);
+      Serial.println("---end");
+    } else if (line.startsWith("log ")) {
+      Serial.println("---begin " + line.substring(4));
+      if (!SdCard::printLog(line.substring(4), Serial)) Serial.println("(can't read it)");
+      Serial.println("---end");
+    } else if (line == "stack") {
+      Serial.printf("stack left: loop %u, ble %u\n", (unsigned)uxTaskGetStackHighWaterMark(nullptr),
+                    (unsigned)BleManager::stackLeft());
+    } else if (line == "flashlog") {
+      Serial.println("---begin flashlog");
+      Serial.print(Storage::uploadLog());
+      Serial.println("---end");
+    } else if (line.length()) {
+      Serial.println("commands: logs, log <name>, flashlog, stack");
+    }
+    line = "";
+  }
+}
+
 void boot() {
   s_line[0] = "Starting...";
   Ui::message("Domyos Companion", s_line, 1, nullptr, 0);
@@ -766,6 +868,8 @@ void boot() {
     Ui::message("Domyos Companion", s_line, 1, nullptr, 0);
     SdCard::syncArchive();
   }
+  // Before anything writes: a full flash crashes LittleFS (see Config.h).
+  Storage::prune();
   Https::begin();
   BleManager::begin();
   Jobs::begin();
@@ -784,6 +888,7 @@ void boot() {
     Net::startAccessPoint();
   }
   SetupServer::begin();
+  noteResetReason();
 
   if (Net::mode() == Net::Mode::AccessPoint) {
     s_state = State::Settings;
@@ -824,7 +929,9 @@ void refreshHrPicker(bool force) {
   Registry::Entry rows[5];
   const size_t n = Registry::list(Registry::Role::HeartRate, rows, 5);
   bool same = !force && n == s_hrRowsShown;
-  for (size_t i = 0; same && i < n; i++) same = strcmp(rows[i].name, s_hrRows[i].name) == 0;
+  for (size_t i = 0; same && i < n; i++) {
+    same = strcmp(rows[i].name, s_hrRows[i].name) == 0 && rows[i].connectable == s_hrRows[i].connectable;
+  }
   if (same) return;
   memcpy(s_hrRows, rows, sizeof(rows));
   s_hrRowCount = n;
@@ -883,7 +990,10 @@ void loop() {
   const uint8_t touchId = Ui::pollTouch();
   Net::loop();
   SdCard::loop();
-  if (s_state != State::Run) SetupServer::loop();
+  if (s_state != State::Run) {
+    SetupServer::loop();
+    serialCommands();
+  }
 
   BleAddr found;
   char foundName[24];

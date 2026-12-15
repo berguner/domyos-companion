@@ -16,6 +16,19 @@ namespace {
 File s_rec;
 String s_base;
 int s_unflushed = 0;
+uint32_t s_lastRoomCheckMs = 0;
+
+size_t freeBytes() {
+  const size_t total = LittleFS.totalBytes(), used = LittleFS.usedBytes();
+  return used < total ? total - used : 0;
+}
+
+// Room for `bytes` more without going below kFsFloorBytes (see Config.h).
+bool room(size_t bytes) {
+  if (freeBytes() >= bytes + kFsFloorBytes) return true;
+  Serial.printf("[fs] flash full (%u bytes free): not writing\n", (unsigned)freeBytes());
+  return false;
+}
 
 class FileSource : public Log::EntrySource {
  public:
@@ -110,6 +123,7 @@ bool startRecording(const Log::Header& header) {
   // which repeats: never reuse (and truncate) an existing recording's name.
   uint32_t name = header.startUnix;
   while (LittleFS.exists(path(String(name), ".rec"))) name++;
+  if (!room(16 * 1024)) return false;
   s_base = String(name);
   s_rec = LittleFS.open(path(s_base, ".rec"), FILE_WRITE);
   if (!s_rec) {
@@ -119,6 +133,7 @@ bool startRecording(const Log::Header& header) {
   s_rec.write(reinterpret_cast<const uint8_t*>(&header), sizeof(header));
   s_rec.flush();
   s_unflushed = 0;
+  s_lastRoomCheckMs = millis();
   return true;
 }
 
@@ -128,6 +143,14 @@ void append(const Log::Entry& e) {
   if (++s_unflushed >= 10 || e.kind != Log::kSample) {
     s_rec.flush();
     s_unflushed = 0;
+    // Measuring free space walks the whole filesystem: once a minute.
+    if (millis() - s_lastRoomCheckMs >= 60000) {
+      s_lastRoomCheckMs = millis();
+      if (!room(4096)) {
+        Serial.println("[fs] recording stopped here: flash full");
+        s_rec.close();  // what is recorded so far stays and is saved
+      }
+    }
   }
 }
 
@@ -143,6 +166,7 @@ void discardRecording() {
 }
 
 bool setStart(const String& base, uint32_t startUnix) {
+  if (!room(8192)) return false;
   File f = LittleFS.open(path(base, ".rec"), "r+");
   if (!f) return false;
   Log::Header h;
@@ -183,6 +207,11 @@ bool exportFit(const String& base) {
   if (!readHeader(base, header)) return false;
   File in = LittleFS.open(path(base, ".rec"), FILE_READ);
   if (!in) return false;
+  // The FIT file comes out about 10% bigger than the recording.
+  if (!room(in.size() + in.size() / 4 + 4096)) {
+    in.close();
+    return false;
+  }
   File out = LittleFS.open(path(base, ".fit"), FILE_WRITE);
   if (!out) {
     in.close();
@@ -251,6 +280,7 @@ bool saveUpload(const Upload& u) {
   doc["icu"] = stateName(u.icu);
   doc["stravaMsg"] = u.stravaMsg;
   doc["icuMsg"] = u.icuMsg;
+  if (!room(4096)) return false;
   File f = LittleFS.open(path(u.base, ".json"), FILE_WRITE);
   if (!f) return false;
   serializeJson(doc, f);
@@ -309,6 +339,7 @@ void logUpload(const String& line) {
   } else {
     snprintf(stamp, sizeof(stamp), "uptime %lus", (unsigned long)(millis() / 1000));
   }
+  if (!room(kUploadLogKeep + 4096)) return;
   File f = LittleFS.open(kUploadLog, FILE_APPEND);
   if (!f) return;
   f.printf("%s %s\n", stamp, line.c_str());

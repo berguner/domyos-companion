@@ -23,4 +23,7 @@ void setPickerScan(bool on);
 // Set once the treadmill has been found by name for the first time.
 bool takeDiscoveredTreadmill(BleAddr& out, char* name, size_t nameLen);
 
+// Fewest bytes of the BLE task's stack ever left unused (diagnostics).
+uint32_t stackLeft();
+
 }  // namespace BleManager

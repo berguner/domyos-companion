@@ -459,9 +459,15 @@ void hrPicker(const Registry::Entry* rows, size_t n, const String& current) {
     tft.fillRoundRect(2, y, 316, 26, 4, 0x2104);
     tft.setTextColor(TFT_WHITE, 0x2104);
     tft.setTextDatum(ML_DATUM);
-    tft.drawString(fit(rows[i].name, 240, 2), 8, y + 13, 2);
+    tft.drawString(fit(rows[i].name, rows[i].connectable ? 240 : 210, 2), 8, y + 13, 2);
     tft.setTextDatum(MR_DATUM);
-    tft.drawString(String(rows[i].rssi) + " dBm", 312, y + 13, 2);
+    if (rows[i].connectable) {
+      tft.drawString(String(rows[i].rssi) + " dBm", 312, y + 13, 2);
+    } else {
+      // A watch: broadcast off, or another app (QZ, Zwift) has it.
+      tft.setTextColor(kAmber, 0x2104);
+      tft.drawString("busy or off", 312, y + 13, 2);
+    }
     addHit(2, y, 316, 26, kHrRow0 + i);
     y += 28;
   }

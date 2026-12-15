@@ -13,6 +13,7 @@ bool s_wantTreadmill = false;
 BleAddr s_wantHrm;
 volatile bool s_releaseAll = false;
 volatile bool s_picker = false;
+TaskHandle_t s_task = nullptr;
 
 // The NimBLE stack (about 26 KB of heap) only runs while something needs it:
 // an HTTPS request needs about 45 KB and does not fit next to it and Wi-Fi.
@@ -24,6 +25,13 @@ bool s_discovered = false;
 BleAddr s_discoveredAddr;
 char s_discoveredName[24] = {0};
 
+// The controller reports each device once per scan, so a scan that runs on
+// and on stops hearing a device that went quiet and came back (the treadmill
+// re-advertising after a dropped link, a watch whose broadcast was switched
+// on). Scans run in slices instead; manage() starts the next one within a
+// second, and every device is heard again, well inside Registry::kRecentMs.
+constexpr uint32_t kScanSliceMs = 5000;
+
 class ScanCallbacks : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice* d) override { Registry::note(d); }
 };
@@ -32,7 +40,7 @@ ScanCallbacks s_scanCallbacks;
 void scan(bool on) {
   NimBLEScan* s = NimBLEDevice::getScan();
   if (on && !s->isScanning()) {
-    s->start(0, false, true);
+    s->start(kScanSliceMs, false, true);
   } else if (!on && s->isScanning()) {
     s->stop();
   }
@@ -103,7 +111,7 @@ void manage() {
     } else {
       found = Registry::newest(Registry::Role::Treadmill, Registry::kRecentMs, e);
     }
-    if (found) {
+    if (found && e.connectable) {
       const bool ok = withScanPaused([&] { return Treadmill::connect(Registry::addressOf(e.addr, e.addrType)); });
       if (ok && !g.treadmill.set) {
         portENTER_CRITICAL(&s_lock);
@@ -119,7 +127,9 @@ void manage() {
 
   if (hrm.set && !HeartRate::connected()) {
     Registry::Entry e;
-    if (Registry::seenRecently(hrm.val, Registry::kRecentMs, e)) {
+    // Each try blocks this task (and the treadmill's polling) for up to the
+    // connect timeout, so only try what accepts connections.
+    if (Registry::seenRecently(hrm.val, Registry::kRecentMs, e) && e.connectable) {
       withScanPaused([&] { return HeartRate::connect(Registry::addressOf(e.addr, e.addrType)); });
     }
   }
@@ -145,7 +155,7 @@ void bleTask(void*) {
 namespace BleManager {
 
 void begin() {
-  xTaskCreatePinnedToCore(bleTask, "ble", 6144, nullptr, 2, nullptr, 1);
+  xTaskCreatePinnedToCore(bleTask, "ble", 6144, nullptr, 2, &s_task, 1);
 }
 
 void want(bool treadmill, const BleAddr& hrm) {
@@ -161,6 +171,8 @@ void releaseAll() {
 }
 
 void setPickerScan(bool on) { s_picker = on; }
+
+uint32_t stackLeft() { return s_task ? uxTaskGetStackHighWaterMark(s_task) : 0; }
 
 bool stackOff() { return !s_up; }
 
