@@ -12,11 +12,18 @@ namespace Storage {
 bool begin();
 
 // ---- live recording --------------------------------------------------------
+// Fails when the flash is too full (see roomToRecord).
 bool startRecording(const Log::Header& header);
 void append(const Log::Entry& e);  // flushed every 10 entries
 void finishRecording();            // closes (the caller logs kEnd first)
 void discardRecording();
+// A run is being recorded: true from start to finish, also after
+// stoppedFull(), so its files are never taken for an unfinished run.
 bool recording();
+// The flash filled up during this recording: nothing after that point is kept.
+bool stoppedFull();
+// Enough free flash to start a recording.
+bool roomToRecord();
 String currentBase();  // "<start>"
 
 // ---- after the run ---------------------------------------------------------

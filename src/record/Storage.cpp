@@ -10,13 +10,22 @@
 
 #include "Config.h"
 #include "FitWriter.h"
+#include "record/DebugLog.h"
 
 namespace {
 
 File s_rec;
 String s_base;
+bool s_live = false;  // from startRecording() to finishRecording(), even once s_rec closes
+bool s_full = false;  // s_rec closed early: the flash filled up
 int s_unflushed = 0;
 uint32_t s_lastRoomCheckMs = 0;
+
+// Above kFsFloorBytes. A recording only starts with room for about 40 minutes
+// of it, and stops with enough left to save the run: its .json (4 KB) and the
+// upload log line (8 KB). The FIT file is made later if it doesn't fit then.
+constexpr size_t kStartRoom = 64 * 1024;
+constexpr size_t kSaveRoom = 12 * 1024;
 
 size_t freeBytes() {
   const size_t total = LittleFS.totalBytes(), used = LittleFS.usedBytes();
@@ -123,7 +132,9 @@ bool startRecording(const Log::Header& header) {
   // which repeats: never reuse (and truncate) an existing recording's name.
   uint32_t name = header.startUnix;
   while (LittleFS.exists(path(String(name), ".rec"))) name++;
-  if (!room(16 * 1024)) return false;
+  s_live = false;
+  s_full = false;
+  if (!room(kStartRoom)) return false;
   s_base = String(name);
   s_rec = LittleFS.open(path(s_base, ".rec"), FILE_WRITE);
   if (!s_rec) {
@@ -134,8 +145,11 @@ bool startRecording(const Log::Header& header) {
   s_rec.flush();
   s_unflushed = 0;
   s_lastRoomCheckMs = millis();
+  s_live = true;
   return true;
 }
+
+bool roomToRecord() { return room(kStartRoom); }
 
 void append(const Log::Entry& e) {
   if (!s_rec) return;
@@ -146,20 +160,22 @@ void append(const Log::Entry& e) {
     // Measuring free space walks the whole filesystem: once a minute.
     if (millis() - s_lastRoomCheckMs >= 60000) {
       s_lastRoomCheckMs = millis();
-      if (!room(4096)) {
-        Serial.println("[fs] recording stopped here: flash full");
+      if (!room(kSaveRoom)) {
+        Dbg::printf("[fs] recording stopped here: flash full\n");
         s_rec.close();  // what is recorded so far stays and is saved
+        s_full = true;
       }
     }
   }
 }
 
 void finishRecording() {
-  if (!s_rec) return;
-  s_rec.close();
+  s_live = false;
+  if (s_rec) s_rec.close();
 }
 
 void discardRecording() {
+  s_live = false;
   if (s_rec) s_rec.close();
   if (s_base.length()) deleteRun(s_base);
   s_base = "";
@@ -179,7 +195,8 @@ bool setStart(const String& base, uint32_t startUnix) {
   return ok;
 }
 
-bool recording() { return (bool)s_rec; }
+bool recording() { return s_live; }
+bool stoppedFull() { return s_live && s_full; }
 String currentBase() { return s_base; }
 String fitPath(const String& base) { return path(base, ".fit"); }
 String recPath(const String& base) { return path(base, ".rec"); }
@@ -230,7 +247,7 @@ bool exportFit(const String& base) {
 
 bool findUnfinished(String& base) {
   for (const String& b : allBases()) {
-    if (b == s_base && s_rec) continue;
+    if (b == s_base && s_live) continue;
     if (!LittleFS.exists(path(b, ".json"))) {
       base = b;
       return true;
@@ -317,7 +334,7 @@ void prune() {
   for (const String& b : all) {
     const bool full = LittleFS.totalBytes() - LittleFS.usedBytes() < kMinFreeBytes;
     if (kept <= kKeepRuns && !full) break;
-    if (b == s_base && s_rec) continue;
+    if (b == s_base && s_live) continue;
     Upload u;
     if (!loadUpload(b, u)) continue;  // unfinished: keep for recovery
     if (u.strava == State::Pending || u.icu == State::Pending) continue;

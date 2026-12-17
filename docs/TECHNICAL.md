@@ -104,9 +104,24 @@ the same way QZ does it.
 **Link loss:** the belt keeps running when the BLE link drops. The run
 pauses (`[run] treadmill link lost`). Telemetry speed reads 0 from the drop
 until the new link's first status frame; if that shows the belt moving, the
-run resumes without a tap and without the start sequence. If the belt speed
-differs from the commanded one, it is kept as a console change. If the belt
+run resumes without a tap and without the start sequence. If the belt
 stopped, the run stays paused.
+- A different belt speed at that point is not taken as a console change: the
+  reconnect drops any command not yet sent, the belt may still be getting to
+  the last one, and console keys aren't seen while the link is down. In a
+  workout step with a speed, the step's speed and incline are sent again
+  (`[run] belt at X after the link came back: back to Y`). In a free run or
+  a step without a speed, the belt's speed is kept.
+- Finish while the link is down: the belt is still running, so a stop is
+  queued. `Treadmill::connect()` drops a queued start or speed but keeps a
+  stop, and the summary screen keeps the treadmill wanted, so the stop goes
+  out once the link is back. Turning the radio off drops it.
+- A link that stays up while the status frames stop is dropped after
+  `kStatusSilenceMs` (5 s, `[tread] no status for N ms`), so the run pauses
+  and reconnects as above. The longest gap in a 30-minute log was 1.3 s,
+  during the start sequence.
+- The status assembler is reset before subscribing, so the first
+  notifications of a new link never meet a reset in progress.
 
 **Scanning** (`ble/BleManager.cpp`):
 - The scan only runs while the treadmill or the strap is missing, or the
@@ -307,8 +322,20 @@ left LittleFS where it was.
   with a divide by zero in `lfs_alloc` when a write finds the partition
   completely full, instead of returning an error. Once that happened, every
   boot crashed again while logging the restart to `/upload.log`.
-- The recording checks free space once a minute (measuring walks the whole
-  filesystem) and stops, keeping what it has, below the floor.
+- A recording only starts with 64 KB free above the floor, about 40
+  minutes of it; otherwise the run screen doesn't open and the device says
+  the flash is full. It checks free space once a minute (measuring walks the
+  whole filesystem) and stops with 12 KB above the floor left, so the run's
+  `.json` and its upload log line still fit when it is saved. The title row
+  then shows *Flash full: not saving*. `Storage::recording()` stays true
+  until the run is finished, so the setup page and recovery still treat its
+  files as the live run.
+- Saving prunes first. If the `.json` still doesn't fit, the device says the
+  run could not be saved; the `.rec` stays and is offered for recovery at
+  the next boot. A FIT file that doesn't fit is made by a later upload.
+- Strava's processing errors (`Strava::kRejected`) mark the run failed for
+  Strava. Left pending, such a run would be retried at every start and never
+  pruned.
 
 ## microSD card
 

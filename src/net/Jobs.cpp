@@ -120,7 +120,10 @@ Https::Result withRetries(const String& base, const char* service, int row, F at
 
 void uploadOne(const String& base, int& row) {
   Storage::Upload u;
-  if (!Storage::loadUpload(base, u)) return;
+  if (!Storage::loadUpload(base, u)) {
+    line(row++, base + ": not saved, nothing to upload", kFail);
+    return;
+  }
   const Profile p = Settings::profile(u.profile);
   Log::Header h;
   Storage::readHeader(base, h);
@@ -189,7 +192,9 @@ void uploadOne(const String& base, int& row) {
         u.stravaMsg = id;
       } else {
         u.stravaMsg = r.error;
-        if (permanent(r)) u.strava = Storage::State::Failed;
+        // Left pending, a refused file would be retried at every start and
+        // never pruned, until such runs fill the flash.
+        if (permanent(r) || r.status == Strava::kRejected) u.strava = Storage::State::Failed;
       }
       logResult(base, "Strava", r, u.stravaMsg);
     }
@@ -217,9 +222,9 @@ bool runUpload() {
   // OK only if nothing is left pending for what we were asked to do.
   for (size_t i = 0; i < n; i++) {
     Storage::Upload u;
-    if (Storage::loadUpload(bases[i], u) &&
-        (u.strava != Storage::State::Done && u.strava != Storage::State::Off ||
-         u.icu != Storage::State::Done && u.icu != Storage::State::Off)) {
+    if (!Storage::loadUpload(bases[i], u)) return false;  // never saved
+    if (u.strava != Storage::State::Done && u.strava != Storage::State::Off ||
+        u.icu != Storage::State::Done && u.icu != Storage::State::Off) {
       return false;
     }
   }

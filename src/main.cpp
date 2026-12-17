@@ -39,10 +39,11 @@ namespace {
 
 enum class State {
   Boot, Recover, Profiles, Fetching, Today, Library, Preview, HrPicker, Settings, Run, Summary, ConfirmDiscard,
-  Uploading, WaitJob
+  Uploading, WaitJob, Notice
 };
 
 State s_state = State::Boot;
+State s_noticeNext = State::Today;  // where the Notice screen's button leads
 
 // ---- who and what --------------------------------------------------------------
 int s_profileIndex = 0;
@@ -154,6 +155,24 @@ void showToday() {
   if (s_selected >= (int)s_dayCount) s_selected = 0;
   Ui::today(dayHeader(), Jobs::day().workouts, s_dayCount, s_dayCount ? s_selected : -1, s_dayNote,
             s_profile.zones, hrLabel());
+}
+
+// A message with one button, which goes on to `next` (Today or Profiles).
+// The lines are in s_line.
+void showNotice(const String& title, int lines, State next) {
+  s_state = State::Notice;
+  s_noticeNext = next;
+  const Ui::Button b[] = {{"OK", Ui::kDone, Ui::kGrey}};
+  Ui::message(title, s_line, lines, b, 1);
+}
+
+// Too little flash to record. Said before the run, not found out after it.
+void showNoRoom() {
+  s_line[0] = "No room on the device to record a run.";
+  s_line[1] = "Runs waiting to upload: " + String(pendingCount()) + ". They upload at";
+  s_line[2] = "the next start with Wi-Fi, which frees the room;";
+  s_line[3] = "or delete runs on the setup page.";
+  showNotice("Flash full", 4, State::Today);
 }
 
 void selectProfile(int i) {
@@ -292,6 +311,7 @@ Ui::RunView runView() {
   v.kcal = (uint16_t)s_kcal;
   // Current pace from the belt speed, so it always matches the km/h shown.
   v.paceSecPerKm = t.speedKmh >= 0.5f ? 3600.0f / t.speedKmh : 0;
+  if (Storage::stoppedFull()) v.alert = "Flash full: not saving";
   if (Net::timeValid()) {
     const time_t now = time(nullptr);
     struct tm local;
@@ -363,6 +383,10 @@ void drainConsoleKeys() {
 
 // workout nullptr = free run.
 void enterRun(const Plan::Workout* workout) {
+  if (!Storage::roomToRecord()) {
+    showNoRoom();
+    return;
+  }
   drainConsoleKeys();
   s_isWorkout = workout != nullptr;
   if (workout != nullptr && workout != &s_workout) s_workout = *workout;
@@ -412,6 +436,14 @@ void beginMoving() {
     strlcpy(h.name, s_isWorkout ? s_workout.name : "Treadmill run", sizeof(h.name));
     if (!Net::timeValid()) Dbg::printf("[run] no clock: the recording's date will be wrong\n");
     s_recording = Storage::startRecording(h);
+    if (!s_recording) {
+      // Checked when the run screen opened; the belt doesn't start unrecorded.
+      Dbg::printf("[run] can't start a recording: not starting\n");
+      s_mode = Ui::RunMode::Ready;
+      leaveRun();
+      showNoRoom();
+      return;
+    }
     s_wallStartMs = millis();
     s_baseOdo = t.odometerM;
     s_baseClimb = t.climbM;
@@ -452,19 +484,27 @@ void pause(bool sendStop) {
   Dbg::printf("[run] paused\n");
 }
 
-// The link is back and the belt never stopped: carry on without a tap. The
-// runner stood still while paused, so the belt is at the speed last asked
-// for, unless the console changed it meanwhile; then that is kept, as a
-// console change while connected would be. No start sequence: it is moving.
+// The link is back and the belt never stopped: carry on without a tap. No
+// start sequence: it is moving.
 void resumeAfterLinkLoss(const Telemetry& t) {
   s_resumeOnLink = false;
   logEntry(Log::kTimerStart);
-  if (fabsf(t.speedKmh - s_cmdKmh) >= Plan::SpeedSync::kTolerance) {
-    Dbg::printf("[run] belt at %.1f after the link came back, keeping it\n", t.speedKmh);
+  if (s_isWorkout && s_runner.state().targetKmh > 0) {
+    // A different belt speed now can't be read as a console change: the
+    // reconnect dropped any command not yet sent, the belt may still be
+    // getting to the last one, and console keys aren't seen while the link
+    // is down. Put the step's speed and incline back, as at a step change;
+    // console keys from here on are followed as usual.
+    if (fabsf(t.speedKmh - s_cmdKmh) >= Plan::SpeedSync::kTolerance) {
+      Dbg::printf("[run] belt at %.1f after the link came back: back to %.1f\n", t.speedKmh, s_cmdKmh);
+    }
+    command(s_cmdKmh, s_cmdIncline);
+  } else {
+    // Free run, or a step without a speed: nothing to go back to, the belt's
+    // speed is the one to keep (SpeedSync follows it if it was still changing).
     s_cmdKmh = clampSpeed(t.speedKmh);
-    if (s_isWorkout) s_runner.setOverride(s_cmdKmh);
+    s_sync.commanded(s_cmdKmh, t.speedKmh, millis());
   }
-  s_sync.commanded(s_cmdKmh, t.speedKmh, millis());
   s_startCmdMs = millis();
   s_beltStoppedSinceMs = 0;
   s_lastSecondMs = millis();
@@ -483,6 +523,13 @@ void showSummary() {
 
 void finishRun() {
   if (s_mode == Ui::RunMode::Running) pause(true);
+  if (s_resumeOnLink) {
+    // Paused by a dropped link: the belt is still running. The stop goes out
+    // when the link is back (the treadmill stays wanted on the summary).
+    s_resumeOnLink = false;
+    Treadmill::requestStop();
+    Dbg::printf("[run] finished with the link down: stopping the belt once it is back\n");
+  }
   if (!s_recording) {
     leaveRun();
     showToday();
@@ -624,6 +671,7 @@ void runLoop(uint8_t touchId) {
   if (s_mode == Ui::RunMode::Countdown && elapsedSince(s_countdownStartMs) >= kStartCountdownMs) {
     if (t.treadmillConnected) {
       beginMoving();
+      if (s_state != State::Run) return;
     } else {
       s_mode = s_recording ? Ui::RunMode::Paused : Ui::RunMode::Connecting;
     }
@@ -734,10 +782,23 @@ void saveAndUpload(const String& base, uint8_t profile) {
   SdCard::closeLog();
   delay(300);
   ensureWifi();
+  // Room for the run's files, if uploaded runs can make it.
+  Storage::prune();
   fixUndatedStart(base);
   // Only services that are set up: the others would fail every time.
   const Profile p = Settings::profile(profile);
-  Storage::createUpload(base, profile, p.uploadStrava && p.stravaConnected(), p.uploadIcu && p.hasIcu());
+  if (!Storage::createUpload(base, profile, p.uploadStrava && p.stravaConnected(), p.uploadIcu && p.hasIcu())) {
+    Dbg::printf("[run] %s: can't save the upload status, flash full\n", base.c_str());
+    s_recording = false;
+    s_line[0] = "The device is full: the run could not be saved.";
+    s_line[1] = "Its recording is kept, and offered again at the";
+    s_line[2] = "next start. Runs waiting to upload: " + String(pendingCount()) + ".";
+    s_line[3] = "They upload with Wi-Fi, which frees the room;";
+    s_line[4] = "or delete runs on the setup page.";
+    showNotice("Not saved", 5, State::Profiles);
+    return;
+  }
+  // If it doesn't fit, the upload tries again and says so.
   Storage::exportFit(base);
   SdCard::archive(base);
   s_uploadBase = base;
@@ -1219,6 +1280,16 @@ void loop() {
 
     case State::Uploading:
       uploadLoop(touchId);
+      break;
+
+    case State::Notice:
+      if (touchId == Ui::kDone) {
+        if (s_noticeNext == State::Profiles) {
+          showProfiles();
+        } else {
+          showToday();
+        }
+      }
       break;
 
     case State::WaitJob:

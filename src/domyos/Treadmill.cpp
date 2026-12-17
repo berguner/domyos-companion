@@ -16,6 +16,7 @@ volatile bool s_linkUp = false;
 Domyos::StatusAssembler s_assembler;
 volatile bool s_replyPending = false;
 volatile uint32_t s_incompleteSinceMs = 0;
+volatile uint32_t s_statusMs = 0;  // last whole status frame (or the connect)
 
 // Requests, latest wins. Guarded by s_lock.
 portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -37,6 +38,7 @@ void onNotify(NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
   Domyos::Status st;
   const bool wasIncomplete = s_assembler.incomplete();
   if (s_assembler.feed(data, len, st)) {
+    s_statusMs = millis();
     Tele::onStatus(st.speedKmh, st.inclinePct);
     if (st.speedKmh > 0) {
       s_lastKmh = st.speedKmh;
@@ -175,19 +177,25 @@ bool connect(const NimBLEAddress& addr) {
   NimBLERemoteCharacteristic* notify =
       svc ? svc->getCharacteristic(NimBLEUUID(Domyos::kNotifyUuid)) : nullptr;
   NimBLERemoteCharacteristic* write = svc ? svc->getCharacteristic(NimBLEUUID(Domyos::kWriteUuid)) : nullptr;
+  // Before subscribing: notifications start with it, on the NimBLE host task,
+  // and must not meet an assembler being reset.
+  s_assembler = Domyos::StatusAssembler();
+  s_replyPending = false;
+  s_statusMs = millis();
   if (notify == nullptr || write == nullptr || !notify->subscribe(true, onNotify)) {
     Dbg::printf("[tread] not a Domyos treadmill (service/characteristics missing)\n");
     hangUp();
     return false;
   }
   s_write = write;
-  s_assembler = Domyos::StatusAssembler();
   s_linkUp = true;
   s_pollCount = 0;
   s_lastPollMs = millis();
 
+  // A start or speed asked for before the drop is stale now. A stop is not:
+  // finishing a run while the link was down leaves the belt running.
   portENTER_CRITICAL(&s_lock);
-  s_wantStart = s_wantStop = s_wantSpeed = false;
+  s_wantStart = s_wantSpeed = false;
   portEXIT_CRITICAL(&s_lock);
 
   btinit(false, 0, 0);
@@ -208,6 +216,10 @@ void release() {
     NimBLEDevice::deleteClient(s_client);
     s_client = nullptr;
   }
+  // Nothing carries over to the next time the radio comes on.
+  portENTER_CRITICAL(&s_lock);
+  s_wantStart = s_wantStop = s_wantSpeed = false;
+  portEXIT_CRITICAL(&s_lock);
 }
 
 void service() {
@@ -215,6 +227,16 @@ void service() {
   const uint32_t now = millis();
   if (elapsedSince(s_lastPollMs) < kPollMs) return;
   s_lastPollMs = now;
+
+  // Every poll is answered with a status frame: at most 1.3 s apart in a
+  // 30-minute log, start sequence included. A link that stays up after they
+  // stop leaves the run counting a belt it can't see: drop it, so the run
+  // pauses and reconnects as for any other drop.
+  if (elapsedSince(s_statusMs) > kStatusSilenceMs) {
+    Dbg::printf("[tread] no status for %u ms: dropping the link\n", (unsigned)elapsedSince(s_statusMs));
+    disconnect();
+    return;
+  }
 
   // While a split status frame is half-received, nothing is written (QZ).
   // QZ waits forever; a tail that never comes must not freeze the link.

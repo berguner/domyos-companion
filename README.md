@@ -98,7 +98,10 @@ Landscape 320×240:
   the pause screen you can Resume, Skip a step, or Finish.
 - **Lost connection:** if the treadmill's Bluetooth link drops, the timer
   pauses. When the link is back and the belt is still running, the run
-  carries on by itself; if the belt stopped, it stays paused.
+  carries on by itself; if the belt stopped, it stays paused. In a workout
+  the step's speed is set again then, so a console change made while the
+  link was down is undone. Finish while the link is down, and the belt is
+  stopped as soon as the link is back (or stop it on the console).
 - **Free run:** shows the current pace, the average pace and kcal instead of
   the interval bars.
 
@@ -222,8 +225,13 @@ Workout behaviour that differs from QZ:
   about 90 KB plus a FIT file of about the same size. At every boot and after
   every upload, the oldest runs that have been uploaded are deleted until
   512 KB is free, room for a 3-hour run. Runs that aren't uploaded yet are
-  never deleted; if they ever fill the flash, the recording stops there and
-  what was recorded is saved.
+  never deleted. If they ever fill the flash, a run doesn't start: the
+  screen says the flash is full. If it fills during a run, the title row
+  shows *Flash full: not saving* in red and what was recorded until then is
+  saved. Uploading the waiting runs (they go at the next start with Wi-Fi)
+  makes room again.
+- A file Strava refuses while processing it is marked failed rather than
+  retried at every start; **Recordings** on the setup page can retry it.
 - If the connection drops before an upload is fully sent, it is retried right
   away, up to three times. If Wi-Fi or an upload still fails, the run stays
   queued. It is retried on the next boot, or from **Recordings** on the setup

@@ -131,7 +131,7 @@ Https::Result upload(int index, const String& fitPath, const String& fileName, c
         r.error = "";
         return r;
       }
-      r.status = -101;
+      r.status = kRejected;
       r.error = String("Strava: ") + error;
       return r;
     }

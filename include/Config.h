@@ -55,7 +55,7 @@ constexpr float kFreeRunStartKmh = 5.0f;
 constexpr uint32_t kPollMs = 200;          // QZ's default poll period
 constexpr uint32_t kReplyTimeoutMs = 300;  // write queue waits this long for an answer
 constexpr uint32_t kIncompleteTimeoutMs = 600;
-constexpr uint32_t kStatusSilenceMs = 5000;  // treat as disconnected after this
+constexpr uint32_t kStatusSilenceMs = 5000;  // no status frame this long: drop the link
 constexpr uint32_t kStartCountdownMs = 3000;
 
 // ---------------------------------------------------------------------------

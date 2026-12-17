@@ -541,9 +541,20 @@ void runUpdate(const RunView& v) {
     s_run.hr = hrState;
   }
   String status = v.title;
-  if (v.mode == RunMode::Paused) status = "PAUSED";
-  if (v.mode == RunMode::Countdown) status = "Starting...";
-  field(fTitle, fit(status, 150, 2), 68, 3, TL_DATUM, 2, v.mode == RunMode::Paused ? kAmber : TFT_WHITE, 156);
+  uint16_t statusColor = TFT_WHITE;
+  if (v.alert.length()) {
+    status = v.alert;
+    statusColor = TFT_RED;
+  }
+  if (v.mode == RunMode::Paused) {
+    status = "PAUSED";
+    statusColor = kAmber;
+  }
+  if (v.mode == RunMode::Countdown) {
+    status = "Starting...";
+    statusColor = TFT_WHITE;
+  }
+  field(fTitle, fit(status, 150, 2), 68, 3, TL_DATUM, 2, statusColor, 156);
   String step = v.workout && v.step >= 0 ? String(v.step + 1) + "/" + String(v.steps) : "";
   if (v.finished) step = "done";
   field(fStep, step, 270, 3, TR_DATUM, 2, kLabel, 44);
